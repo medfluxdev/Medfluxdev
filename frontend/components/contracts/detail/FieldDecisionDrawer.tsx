@@ -19,7 +19,7 @@ export default function FieldDecisionDrawer({ contractId, orgSlug, review, factK
   onReload: () => void;
   onShowEvidence?: (evidence: FieldEvidenceDto) => void;
   onShowPage?: (page: number | null, quote: string | null) => void;
-  onOpenAnalysis?: () => void;
+  onOpenAnalysis?: (proposalId?: string | null) => void;
   /** Geführte Prüfung ab diesem Feld. */
   onStartGuided?: (factKey: string) => void;
 }) {

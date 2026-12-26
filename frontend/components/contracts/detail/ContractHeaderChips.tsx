@@ -16,9 +16,11 @@ export type ChipItem = { key: string; node: ReactNode } | null;
  * Chip-Zeile im Vertragskopf (Name nur für Screenreader). Die Reihenfolge ist in allen Verträgen gleich; Chips einer
  * Familie (z. B. Abteilungen) stehen enger beieinander als die Familien. Unter 800 px nur die ersten drei Chips und „+N“ (per CSS).
  */
-export function ChipRow({ label, families }: {
+export function ChipRow({ label, families, breakAfter }: {
   label: string;
   families: ChipItem[][];
+  /** Zeilenumbruch nach so vielen Familien (ruhige Zeilen: Hierarchie oben, Zuordnung darunter). */
+  breakAfter?: number;
 }) {
   const [expanded, setExpanded] = useState(false);
   let index = 0;
@@ -28,9 +30,12 @@ export function ChipRow({ label, families }: {
     .map((family) => family.map((item) => ({ ...item, extra: index++ >= VISIBLE_NARROW })));
   const hidden = index - VISIBLE_NARROW;
   return <div className="object-header-chips" role="group" aria-label={label} data-expanded={expanded ? "" : undefined}>
-    {groups.map((family) => <span key={family[0].key} className={family.every((item) => item.extra) ? "chip-family chip-family--extra" : "chip-family"}>
-      {family.map((item) => <Fragment key={item.key}>{item.extra ? <span className="chip-slot chip-slot--extra">{item.node}</span> : item.node}</Fragment>)}
-    </span>)}
+    {groups.map((family, position) => <Fragment key={family[0].key}>
+      <span className={family.every((item) => item.extra) ? "chip-family chip-family--extra" : "chip-family"}>
+        {family.map((item) => <Fragment key={item.key}>{item.extra ? <span className="chip-slot chip-slot--extra">{item.node}</span> : item.node}</Fragment>)}
+      </span>
+      {breakAfter !== undefined && position === breakAfter - 1 && position < groups.length - 1 ? <span className="chip-break" aria-hidden="true" /> : null}
+    </Fragment>)}
     {hidden > 0 && !expanded
       ? <button type="button" className="tag-chip chip-row-more" onClick={() => setExpanded(true)} aria-label={`${hidden} weitere Angaben zeigen`}>+{hidden}</button>
       : null}
@@ -66,7 +71,7 @@ export default function ResponsibilityChips({ assignment, canEdit, onOpen, hospi
     node: <button type="button" className="tag-chip tag-chip--missing" onClick={onOpen} title={tip(label)}>{label} –<span className="sr-only">{canEdit ? " festlegen" : " nicht festgelegt"}</span></button>,
   });
 
-  return <ChipRow label="Zuständigkeit" families={[
+  return <ChipRow label="Zuständigkeit" breakAfter={2} families={[
     [a && (hospitalCount === null || hospitalCount > 1) ? { key: "hospital", node: <TagChip kind="hospital" as="button" onClick={onOpen} srLabel="Krankenhaus" title={tip("Krankenhaus")}>{a.hospital ?? "Organisationsweit"}</TagChip> } : null],
     [
       a?.responsible_department ? { key: "department", node: <TagChip kind="department" as="button" onClick={onOpen} srLabel="Verantwortliche Abteilung" title={tip("Verantwortliche Abteilung")}>{a.responsible_department}</TagChip> } : missing("department", "Verantwortliche Abteilung"),

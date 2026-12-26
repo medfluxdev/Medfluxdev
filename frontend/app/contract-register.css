@@ -1958,6 +1958,19 @@ li.is-open .frv-chevron{transform: rotate(180deg)}
 .vp-link .erm-icon{width: 14px;height: 14px}
 .vp-inline-link{color: var(--color-link);text-decoration: underline}
 .vp-other{display: grid;gap: 10px;padding: 12px;border: 1px solid var(--color-border);border-radius: 12px;background: var(--color-surface-subtle)}
+.vp-basis{display: grid;gap: 8px;margin: 0;padding: 0;border: 0;min-width: 0}
+.vp-basis-options{display: flex;flex-wrap: wrap;gap: 8px}
+.vp-basis-option{display: inline-flex;align-items: center;gap: 8px;padding: 8px 12px;border: 1px solid var(--color-border-strong);border-radius: 10px;background: var(--color-surface);font-size: var(--text-small);cursor: pointer}
+.vp-basis-option.is-on{border-color: var(--color-accent);box-shadow: inset 0 0 0 1px var(--color-accent)}
+.vp-basis-sum{margin: 0;color: var(--color-text);font-size: var(--text-small);font-variant-numeric: tabular-nums}
+.vp-suggest{display: grid;gap: 6px}
+ul.vp-suggest{margin: 0;padding: 0;list-style: none}
+.vp-supplier .vp-suggest-item{grid-template-columns: minmax(0, 1fr) auto;align-items: center}
+.vp-supplier .vp-suggest-item > .btn{grid-column: 2;grid-row: 1 / span 2}
+.vp-suggest-item{display: grid;gap: 2px;padding: 8px 10px;border: 1px solid var(--color-border-strong);border-radius: 10px;background: var(--color-surface);color: var(--color-text);font: inherit;text-align: left;cursor: pointer}
+.vp-suggest-item span{color: var(--color-text-muted);font-size: var(--text-caption)}
+.vp-suggest-item:hover{border-color: var(--color-accent)}
+.vp-suggest-item.is-on{border-color: var(--color-accent);background: var(--color-surface-subtle);box-shadow: inset 0 0 0 1px var(--color-accent)}
 .vp-other.is-on{border-color: var(--color-accent)}
 .vp-other-title{margin: 0;color: var(--color-text-muted);font-size: var(--text-small);font-weight: var(--weight-semibold)}
 .vp-choices{display: grid;grid-template-columns: repeat(2,minmax(0,1fr));gap: 8px}
@@ -2185,6 +2198,27 @@ li.is-open .frv-chevron{transform: rotate(180deg)}
 .rn-body .rg-table{font-size: var(--text-small)}
 .rn-body .rg-table th,.rn-body .rg-table td{padding: var(--space-2) var(--space-3);vertical-align: middle}
 .rn-body .rg-table th[scope="row"]{background: transparent}
+/* Fristen & Aufgaben: kompakte Kartenköpfe (kleinere Kachel, Titel und Pfeil) */
+.dl-stack > .collapsible{padding: var(--space-2) var(--space-4) var(--space-3)}
+.dl-stack > .collapsible > .collapsible-head{grid-template-columns: 1.75rem minmax(0, 1fr) auto;gap: var(--space-2)}
+.dl-stack > .collapsible > .collapsible-head.has-icon{grid-template-columns: 1.75rem 1.75rem minmax(0, 1fr) auto}
+.dl-stack .collapsible-toggle{width: 1.75rem;height: 1.75rem}
+.dl-stack .collapsible-toggle svg{width: 0.875rem;height: 0.875rem}
+.dl-stack .collapsible-icon{width: 1.75rem;height: 1.75rem;border-radius: var(--radius-sm)}
+.dl-stack .collapsible-icon svg{width: 0.9375rem;height: 0.9375rem}
+.dl-stack .collapsible .collapsible-title h2{font-size: var(--text-body)}
+.dl-stack .collapsible .collapsible-title p{margin: 0;font-size: var(--text-caption)}
+.dl-stack > .collapsible .cw-section-head{margin-bottom: var(--space-2);padding-bottom: var(--space-2)}
+.collapsible.dl-compact{padding: var(--space-2) var(--space-4) var(--space-3)}
+.collapsible.dl-compact > .collapsible-head{grid-template-columns: 1.75rem minmax(0, 1fr) auto;gap: var(--space-2)}
+.collapsible.dl-compact > .collapsible-head.has-icon{grid-template-columns: 1.75rem 1.75rem minmax(0, 1fr) auto}
+.collapsible.dl-compact .collapsible-toggle{width: 1.75rem;height: 1.75rem}
+.collapsible.dl-compact .collapsible-toggle svg{width: 0.875rem;height: 0.875rem}
+.collapsible.dl-compact .collapsible-icon{width: 1.75rem;height: 1.75rem;border-radius: var(--radius-sm)}
+.collapsible.dl-compact .collapsible-icon svg{width: 0.9375rem;height: 0.9375rem}
+.collapsible.dl-compact .collapsible-title h2{font-size: var(--text-body)}
+.collapsible.dl-compact .collapsible-title p{margin: 0;font-size: var(--text-caption)}
+.collapsible.dl-compact .cw-section-head{margin-bottom: var(--space-2);padding-bottom: var(--space-2)}
 .dl-overdue .collapsible-title h2{color: var(--color-danger)}
 .dl-overdue{border-color: var(--color-danger-border)}
 
@@ -2196,3 +2230,13 @@ li.is-open .frv-chevron{transform: rotate(180deg)}
 .ra-tile--gone .ra-tile-n{color: var(--color-danger)}
 .ra-value{font-family: inherit;font-size: var(--text-small)}
 .ra-resultcard{margin-bottom: var(--space-4)}
+
+/* Auswahlfelder in Filterleisten: gleiche Aufklapper wie bei den Nachweisen, Feldbreite nach Inhalt */
+.dl-filter .fsel,.work-queue-filterbar .fsel,.hist-filters .fsel,.md-filter .fsel,.my-board-head .fsel{flex: 0 0 auto;min-width: 10rem}
+.dl-filter .fsel-btn,.work-queue-filterbar .fsel-btn,.hist-filters .fsel-btn,.md-filter .fsel-btn,.my-board-head .fsel-btn{min-height: 2.25rem}
+.hist-filters .fsel{min-width: 12rem;max-width: 20rem}
+.md-filter .fsel-menu,.hist-filters .fsel-menu{max-height: 18rem;overflow: auto}
+/* Fristen & Aufgaben: Abstand zwischen Reitern und erster Karte */
+#fristen-panel{padding-top: var(--space-4)}
+/* KI-Analyse: nach der Übernahme steht der neue Wert in „Gespeichert“, der frühere klein darunter */
+.ra-was{display: block;margin-top: 2px;color: var(--color-text-muted);font-size: var(--text-caption);font-weight: var(--weight-regular)}

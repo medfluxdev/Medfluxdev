@@ -5,11 +5,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import FieldReviewMode from "@/components/contracts/detail/FieldReviewMode";
 import FieldReviewOverview from "@/components/contracts/detail/FieldReviewOverview";
 import type { ContractDetailResponse, FieldReviewDto } from "@/lib/contract-detail-types";
-import { WICHTIG_ALS_PFLICHT, decisionFields, groupConfirmable, levelCounts, levelOf, nextDecision, nextOpenLevel, nextOpenTier, reviewHeadline } from "@/lib/field-review";
+import { WICHTIG_ALS_PFLICHT, decisionFields, parseAmount, vatSplit, proposalOpenInReview, groupConfirmable, levelCounts, levelOf, nextDecision, nextOpenLevel, nextOpenTier, reviewHeadline } from "@/lib/field-review";
 import { candidate, evidence, field, finding, review, twoAgreeing } from "./fixtures/field-review";
 
-const api = vi.hoisted(() => ({ decideField: vi.fn(), setFieldEvidence: vi.fn(), decideFinding: vi.fn() }));
+const api = vi.hoisted(() => ({ decideField: vi.fn(), setFieldEvidence: vi.fn(), decideFinding: vi.fn(), getContract: vi.fn() }));
+const reextraction = vi.hoisted(() => ({ applyReextraction: vi.fn(), decideReextraction: vi.fn() }));
+vi.mock("@/lib/domain-api/reextraction", () => reextraction);
 vi.mock("@/lib/domain-api/contracts", () => api);
+const register = vi.hoisted(() => ({ getContractRegister: vi.fn(), updateContractRegister: vi.fn(), getPartnerPrefill: vi.fn() }));
+vi.mock("@/lib/domain-api/register", async (original) => ({ ...(await original<typeof import("@/lib/domain-api/register")>()), ...register }));
+const catalogs = vi.hoisted(() => ({ getPartnerSuggestions: vi.fn(), applyPartnerSuggestion: vi.fn() }));
+vi.mock("@/lib/domain-api/catalogs", () => catalogs);
 const toast = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => toast }));
 
@@ -172,10 +178,24 @@ describe("Geführte Prüfung nach Feldern", () => {
     api.decideFinding.mockResolvedValue({});
     mode(review([decided(start), end], { findings: [finding()], findings_open: 1 }), {});
     await user.click(screen.getByRole("button", { name: /^Optional, / }));
-    await user.selectOptions(screen.getByRole("combobox", { name: /Zu welcher Angabe hinzufügen/ }), start.fact_key);
+    await user.click(screen.getByRole("button", { name: /^Angabe:/ }));
+    await user.click(await screen.findByRole("option", { name: new RegExp(start.label) }));
     await user.click(screen.getByRole("button", { name: "Zur Angabe hinzufügen und prüfen" }));
     expect(api.decideFinding).toHaveBeenCalledWith("c-1", "test-klinik", expect.objectContaining({ decision: "link", target_fact_key: start.fact_key }));
     expect(await screen.findByRole("heading", { name: start.label })).toBeInTheDocument();
+  });
+
+  it("Analyse-Vorschläge ohne eigene Angabe (E-Mail, Telefon …) sind Schritte der Stufe Optional und lassen sich übernehmen", async () => {
+    const user = userEvent.setup();
+    reextraction.applyReextraction.mockResolvedValue({ applied: 1, keys: ["contact.service_email"], message: "Übernommen." });
+    api.getContract.mockResolvedValue(null);
+    const item = { key: "contact.service_email", label: "Service-E-Mail", section: "partner", kind: "new" as const, current: null, proposed: "info@medtec.example", confidence: 0.9, page: 2, quote: "info@medtec.example", run_id: "run-1", run_number: 1, register_keys: [] };
+    mode(review([decided(start)], { analysis_items: [item], analysis_open: 1 }), {});
+    await user.click(screen.getByRole("button", { name: /^Optional, / }));
+    expect(screen.getByRole("heading", { name: "Service-E-Mail" })).toBeInTheDocument();
+    expect(screen.getByText("info@medtec.example")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Übernehmen" }));
+    expect(reextraction.applyReextraction).toHaveBeenCalledWith("test-klinik", "c-1", "run-1", ["contact.service_email"]);
   });
 
   it("die Zahl „entschieden“ ist anklickbar und führt zurück zu den entschiedenen Angaben", async () => {
@@ -197,6 +217,73 @@ describe("Geführte Prüfung nach Feldern", () => {
     expect(screen.getByRole("button", { name: /^Pflicht, 0 von 3 geprüft, 3 offen/ })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("Vorschläge zeigen den aktuellen Wert; ein Klick wählt die Angabe, ein zweiter nimmt sie zurück", async () => {
+    const user = userEvent.setup();
+    api.decideFinding.mockResolvedValue({});
+    const suggestion = { fact_key: end.fact_key, label: end.label, card_label: "Fristen & Aufgaben", current: "31.12.2027", present: true };
+    mode(review([decided(start), end], { findings: [finding({ suggestions: [suggestion] })], findings_open: 1 }), {});
+    await user.click(screen.getByRole("button", { name: /^Optional, / }));
+    const chip = screen.getByRole("button", { name: new RegExp(`${end.label}.*aktuell: 31.12.2027`) });
+    await user.click(chip);
+    expect(chip).toHaveAttribute("aria-pressed", "true");
+    if (end.present && end.current) expect(screen.getByText(/bereits den Wert/)).toBeInTheDocument();
+    await user.click(chip);
+    expect(chip).toHaveAttribute("aria-pressed", "false");
+    await user.click(chip);
+    await user.click(screen.getByRole("button", { name: "Stattdessen als Notiz speichern" }));
+    expect(api.decideFinding).toHaveBeenCalledWith("c-1", "test-klinik", expect.objectContaining({ decision: "note", target_fact_key: null }));
+  });
+
+  it("Service-E-Mail wird den Lieferantendaten vorgeschlagen: ergänzen und als erledigt vermerken", async () => {
+    const user = userEvent.setup();
+    api.decideFinding.mockResolvedValue({});
+    catalogs.applyPartnerSuggestion.mockResolvedValue({});
+    const offer = { field: "email", label: "E-Mail", value: "service@medtec.example", current: null, kind: "new", page: 1, quote: "service@medtec.example", contract_id: "c-1", register_number: null, contract_label: null, sources: 1 };
+    catalogs.getPartnerSuggestions.mockResolvedValue({ partner: { id: "p-1", short_name: "Medtec" }, items: [offer], can_apply: true });
+    const mail = finding({ finding_key: "evidence.identity.service_email", label: "Service-E-Mail", source_field: "identity.service_email", snippet: "service@medtec.example", contact: true, consequential: false, partner_field: "email", suggestions: [] });
+    mode(review([decided(start), end], { findings: [mail], findings_open: 1 }), { data: { evidence: refs, partner: { id: "p-1", name: "Medtec AG", short_name: "Medtec" } } as never });
+    await user.click(screen.getByRole("button", { name: /^Optional, / }));
+    expect(await screen.findByText(/noch leer → neu: service@medtec.example/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Beim Lieferanten ergänzen" }));
+    expect(catalogs.applyPartnerSuggestion).toHaveBeenCalledWith("test-klinik", "p-1", offer);
+    expect(api.decideFinding).toHaveBeenCalledWith("c-1", "test-klinik", { finding_key: "evidence.identity.service_email", decision: "partner" });
+  });
+
+  it("ohne verknüpften Lieferanten steht ein Hinweis statt eines Knopfs", async () => {
+    const user = userEvent.setup();
+    const mail = finding({ finding_key: "evidence.identity.service_email", label: "Service-E-Mail", source_field: "identity.service_email", snippet: "a@b.de", contact: true, consequential: false, partner_field: "email" });
+    mode(review([decided(start), end], { findings: [mail], findings_open: 1 }), { data: { evidence: refs, partner: null } as never });
+    await user.click(screen.getByRole("button", { name: /^Optional, / }));
+    expect(screen.getByText(/kein Lieferant zugeordnet/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Beim Lieferanten/ })).not.toBeInTheDocument();
+  });
+
+  it("eigener Betrag: Netto/Brutto muss gewählt werden, die Summe wird gezeigt und die Basis geht an die API", async () => {
+    const user = userEvent.setup();
+    api.decideField.mockResolvedValue({});
+    const vat = field({ fact_key: "costs.vat_rate", label: "MwSt.-Satz", card: "cost", card_label: "Finanzen", current: "19", present: true });
+    const annual = field({ fact_key: "costs.annual", label: "Jährliche Gesamtkosten", card: "cost", card_label: "Finanzen", present: false, current: null, document_value: null, candidates: [], status: "missing", status_label: "Fehlt", decision_needed: true });
+    mode(review([decided(start), vat, annual]), { startKey: "costs.annual" });
+    await user.type(screen.getByRole("textbox", { name: "Eigener Wert" }), "1.190,00");
+    const save = screen.getByRole("button", { name: "Speichern" });
+    expect(save).toBeDisabled();
+    await user.click(screen.getByRole("radio", { name: /Brutto/ }));
+    expect(screen.getByText(/Netto 1\.000,00 · MwSt\. 19 % 190,00 · Brutto 1\.190,00/)).toBeInTheDocument();
+    await user.click(save);
+    expect(api.decideField).toHaveBeenCalledWith("c-1", "test-klinik", expect.objectContaining({ fact_key: "costs.annual", decision: "manual", value: "1.190,00", amount_basis: "gross" }));
+  });
+
+  it("nach der Prüfung des Vertragspartners lässt sich der Lieferant gleich zuordnen", async () => {
+    const user = userEvent.setup();
+    register.updateContractRegister.mockResolvedValue({});
+    register.getContractRegister.mockResolvedValue({ supplier_text: "Medtec AG Healthcare", fields: { partner_id: { value: null, display: null } }, partner_suggestions: [{ id: "p-9", short_name: "Medtec AG", name1: "Medtec AG", city: "Frankfurt", score: 0.92 }] });
+    const supplier = decided(field({ fact_key: "identity.supplier", label: "Vertragspartner / Lieferant", current: "Medtec AG Healthcare" }));
+    mode(review([supplier, end]), { startKey: "identity.supplier" });
+    expect(await screen.findByText(/noch keinem Lieferanten aus den Stammdaten zugeordnet/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Medtec AG zuordnen" }));
+    expect(register.updateContractRegister).toHaveBeenCalledWith("test-klinik", "c-1", { changes: { partner_id: "p-9" } });
+  });
+
   it("Weitere Informationen gehören zur Stufe Optional: nach den Feldern folgen sie als eigene Schritte, ohne den Pflicht-Stand zu ändern", async () => {
     const user = userEvent.setup();
     api.decideFinding.mockResolvedValue({});
@@ -207,7 +294,7 @@ describe("Geführte Prüfung nach Feldern", () => {
     await user.click(screen.getByRole("button", { name: /^Optional, / }));
     expect(screen.getByText("Angabe 1 von 2")).toBeInTheDocument();
     expect(screen.getByText("Weitere Information")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Im Verlauf vermerken" }));
+    await user.click(screen.getByRole("button", { name: "Als Notiz am Vertrag speichern" }));
     expect(api.decideFinding).toHaveBeenCalledWith("c-1", "test-klinik", expect.objectContaining({ decision: "note" }));
     expect(await screen.findByText("Angabe 2 von 2")).toBeInTheDocument();
   });
@@ -309,9 +396,9 @@ describe("Prüfung: Überblick und Weitere Informationen", () => {
     await user.click(screen.getByRole("button", { name: /^Optional, / }));
     await user.click(screen.getByRole("button", { name: /^Status:/ }));
     expect(screen.getByRole("option", { name: /Weitere Informationen/ })).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: /Im Verlauf vermerkt/ })).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: /Als Notiz gespeichert/ })).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Ausgeblendet/ })).not.toBeInTheDocument();
-    await user.click(screen.getByRole("option", { name: /Im Verlauf vermerkt/ }));
+    await user.click(screen.getByRole("option", { name: /Als Notiz gespeichert/ }));
     const items = within(screen.getByRole("navigation", { name: "Angaben" })).getAllByRole("button");
     expect(items).toHaveLength(1);
     expect(items[0]).toHaveTextContent("Hinweis");
@@ -375,7 +462,7 @@ describe("Prüfung: Überblick und Weitere Informationen", () => {
     expect(within(screen.getByRole("region", { name: "Aktuelle Angabe" })).getByRole("heading", { name: "Vertragsende" })).toBeInTheDocument();
   });
 
-  it("Weitere Informationen sind Schritte der Stufe Optional: Quelle, zuordnen, im Verlauf vermerken, ausblenden", async () => {
+  it("Weitere Informationen sind Schritte der Stufe Optional: Quelle, zuordnen, als Notiz speichern, nicht relevant", async () => {
     const user = userEvent.setup();
     api.decideFinding.mockResolvedValue({});
     const model = review([decided(start), end], { findings: [finding()], findings_open: 1, findings_consequential: 1 });
@@ -384,10 +471,12 @@ describe("Prüfung: Überblick und Weitere Informationen", () => {
     const detail = screen.getByRole("region", { name: "Aktuelle Angabe" });
     expect(within(detail).getByRole("heading", { name: "Rabatte" })).toBeInTheDocument();
     expect(within(detail).getByText("„3 % Skonto bei Zahlung in 10 Tagen“")).toBeInTheDocument();
-    const link = within(detail).getByRole("button", { name: "Zur Angabe hinzufügen und prüfen" });
-    expect(link).toBeDisabled();
-    await user.selectOptions(within(detail).getByLabelText(/Zu welcher Angabe hinzufügen/), "dates.end_date");
-    await user.click(link);
+    // Ohne Zuordnung ist „Als Notiz am Vertrag speichern“ der Hauptweg – nie eine Sackgasse.
+    expect(within(detail).getByRole("button", { name: "Als Notiz am Vertrag speichern" })).toBeEnabled();
+    expect(within(detail).getByRole("button", { name: "Nicht relevant" })).toBeInTheDocument();
+    await user.click(within(detail).getByRole("button", { name: /^Angabe:/ }));
+    await user.click(await screen.findByRole("option", { name: /Vertragsende/ }));
+    await user.click(within(detail).getByRole("button", { name: "Zur Angabe hinzufügen und prüfen" }));
     expect(api.decideFinding).toHaveBeenCalledWith("c-1", "test-klinik", { finding_key: "evidence.costs.discounts.0", decision: "link", target_fact_key: "dates.end_date" });
     expect(onReload).toHaveBeenCalled();
     expect(await screen.findByRole("heading", { name: "Vertragsende" })).toBeInTheDocument();
@@ -435,5 +524,28 @@ describe("Prüfung: Überblick und Weitere Informationen", () => {
     overview(review([price, field({ ...price, fact_key: "costs.vat_rate", label: "MwSt.-Satz" })]), false, "single", crDefaults);
     expect(screen.queryByRole("button", { name: "Weitere Aktionen zur Vertragsprüfung" })).toBeInTheDocument(); // „Im Dokument prüfen“ bleibt
     expect(screen.queryByText(/gemeinsame Bestätigung verfügbar/)).not.toBeInTheDocument();
+  });
+});
+
+describe("Beträge und Vorschläge", () => {
+  it("Beträge werden wie im Backend gelesen und Netto/MwSt./Brutto exakt aufgeteilt", () => {
+    expect(parseAmount("1.200,00")).toBe(1200);
+    expect(parseAmount("1,250.00")).toBe(1250);
+    expect(parseAmount("12.000")).toBe(12000);
+    expect(parseAmount("abc")).toBeNull();
+    expect(vatSplit(1190, "gross", 19)).toEqual({ net: 1000, vat: 190, gross: 1190 });
+    expect(vatSplit(1000, "net", 19)).toEqual({ net: 1000, vat: 190, gross: 1190 });
+    expect(vatSplit(1000, null, 19)).toBeNull();
+    expect(vatSplit(1000, "net", null)).toBeNull();
+  });
+
+  it("ein Vorschlag zählt nur, wenn die Prüfung ihn noch offen zeigt", () => {
+    const open = field({ fact_key: "dates.end_date", decision_needed: true, candidates: [candidate({ key: "x", proposal_id: "p1" })] });
+    const done = field({ fact_key: "dates.start_date", decision_needed: false, candidates: [candidate({ key: "y", proposal_id: "p2" })] });
+    const model = review([open, done], { analysis_items: [{ key: "identity.service_email" } as never] });
+    expect(proposalOpenInReview({ id: "p1", key: "dates.end_date" }, model)).toBe(true);
+    expect(proposalOpenInReview({ id: "p2", key: "dates.start_date" }, model)).toBe(false);
+    expect(proposalOpenInReview({ id: "p3", key: "identity.service_email" }, model)).toBe(true);
+    expect(proposalOpenInReview({ id: "p4", key: "x" }, null)).toBe(true);
   });
 });

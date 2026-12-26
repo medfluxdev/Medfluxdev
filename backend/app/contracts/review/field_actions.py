@@ -10,12 +10,13 @@ from dataclasses import dataclass
 from typing import Optional
 
 from app.contracts.review.events import EXCLUSION_REASONS
+from app.contracts.review.field_spec import PARTNER_FIELDS
 from app.contracts.review.field_review import display, normalize
 from app.contracts.review.service import ReviewConflict, ReviewError
 
 DECISIONS = ("keep", "accept", "manual", "defer", "not_in_document")
 EVIDENCE_ACTIONS = ("primary", "exclude", "restore")
-FINDING_DECISIONS = ("link", "note", "dismiss", "restore")
+FINDING_DECISIONS = ("link", "note", "dismiss", "restore", "partner")
 
 
 @dataclass
@@ -143,7 +144,7 @@ def plan_evidence(field: dict, evidence_id: str, action: str, reason: Optional[s
     return "evidence_excluded", {"reason": reason, "value_unchanged": True}, (note or "").strip() or None
 
 
-def plan_finding(finding: dict, fields: list[dict], decision: str, target: Optional[str], note: Optional[str]) -> tuple[str, dict, Optional[str]]:
+def plan_finding(finding: dict, fields: list[dict], decision: str, target: Optional[str], note: Optional[str], partner: Optional[dict] = None) -> tuple[str, dict, Optional[str]]:
     if decision not in FINDING_DECISIONS:
         raise ReviewError("Unbekannte Entscheidung zur Information.")
     if decision == "restore":
@@ -154,6 +155,13 @@ def plan_finding(finding: dict, fields: list[dict], decision: str, target: Optio
         raise ReviewError("Zu dieser Information wurde bereits entschieden. Zum Ändern bitte zuerst wiederherstellen.")
     if decision == "dismiss":
         return "finding_dismissed", {}, (note or "").strip() or None
+    if decision == "partner":
+        spec = PARTNER_FIELDS.get(finding["source_field"])
+        if spec is None:
+            raise ReviewError("Diese Information gehört nicht zu den Lieferantendaten.")
+        if not partner or not partner.get("id"):
+            raise ReviewError("Zu diesem Vertrag ist kein Lieferant verknüpft.")
+        return "finding_linked", {"target_partner": {"id": str(partner["id"]), "name": partner.get("short_name") or partner.get("name"), "field": spec[0], "label": spec[1]}}, None
     if decision == "link":
         field = next((item for item in fields if item["fact_key"] == target and item["kind"] == "extracted"), None)
         if field is None:

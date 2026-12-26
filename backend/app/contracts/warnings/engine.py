@@ -547,6 +547,15 @@ def evaluate_contract_warnings(
             )
         )
 
+    # Die Sammel-Warnung „Manuelle Prüfung“ nennt u. a. Kostengründe: gibt es dazu schon eine
+    # konkrete Kostenwarnung, wäre es dieselbe Prüfung ein zweites Mal.
+    cost_types = (WarningType.MISSING_COST_DATA, WarningType.COST_CONFLICT, WarningType.CURRENCY_CONFLICT)
+    if any(w.warning_type in cost_types for w in warnings):
+        warnings = [
+            w for w in warnings
+            if not (w.warning_type == WarningType.MANUAL_REVIEW_REQUIRED and w.target_kind == TargetKind.DATA_QUALITY)
+        ]
+
     result = ContractWarningResult(
         contract_id=calculation.contract_id,
         as_of_date=as_of,

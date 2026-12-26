@@ -84,6 +84,57 @@
   background-repeat: no-repeat;
 }
 :where(select[multiple]) { background-image: none; padding-right: var(--space-3); }
+
+/* Auswahllisten im Standard-Stil: gleiche Liste wie der Aufklapper „Status: Alle“ (FilterSelect) – abgerundetes Feld, Haken an der
+   gewählten Zeile. Nutzt die anpassbare Auswahlliste des Browsers; ohne Unterstützung bleibt die normale Liste (gleiches Feld). */
+@supports (appearance: base-select) {
+  select:not([multiple], [size]),
+  select:not([multiple], [size])::picker(select) { appearance: base-select; }
+  select:not([multiple], [size]) { display: inline-flex; align-items: center; gap: var(--space-2); padding-right: var(--space-3); background-image: none; }
+  select:not([multiple], [size])::picker-icon {
+    content: "";
+    width: 0.55rem;
+    height: 0.55rem;
+    margin-left: auto;
+    border: solid currentcolor;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg) translateY(-0.15rem);
+    transition: transform var(--duration-fast) var(--ease-standard);
+  }
+  select:not([multiple], [size]):open::picker-icon { transform: rotate(225deg) translate(-0.1rem, -0.1rem); }
+  select:not([multiple], [size])::picker(select) {
+    box-sizing: border-box;
+    min-width: anchor-size(width);
+    max-height: min(20rem, 60vh);
+    margin-top: var(--space-1);
+    padding: 6px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-popover);
+  }
+  select:not([multiple], [size]) option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 0 10px;
+    border-radius: var(--radius-sm);
+    color: var(--color-text);
+    font-size: var(--text-body);
+    cursor: pointer;
+  }
+  select:not([multiple], [size]) option:hover,
+  select:not([multiple], [size]) option:focus-visible { background: var(--color-surface-subtle); outline: none; }
+  select:not([multiple], [size]) option:checked { background: var(--color-surface-accent); font-weight: var(--weight-semibold); }
+  select:not([multiple], [size]) option::checkmark { order: 1; margin-left: auto; color: var(--color-accent); }
+  select:not([multiple], [size]) option:disabled { color: var(--color-text-subtle); cursor: default; }
+}
+@media (forced-colors: active) {
+  @supports (appearance: base-select) {
+    select:not([multiple], [size]) option:checked { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+  }
+}
 :where(textarea) { min-height: 5rem; resize: vertical; }
 :where(input, select, textarea):hover:not(:disabled) { border-color: var(--color-text-subtle); }
 :where(input, select, textarea):focus-visible {
@@ -1552,3 +1603,42 @@ a.an-kpi:hover, a.an-kpi:focus-visible { background: var(--color-surface-subtle)
 .an-pill { padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: 999px; font-size: var(--text-small); font-weight: var(--weight-semibold); text-decoration: none; }
 .an-pill--high { border-color: var(--color-danger-border); background: var(--color-danger-bg); color: var(--color-danger); }
 .an-pill--medium { border-color: var(--color-warning-border); background: var(--color-warning-bg); color: var(--color-warning); }
+
+/* DateInput: Datum als TT.MM.JJJJ mit Kalender-Knopf */
+.date-input { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.date-input > input:not(.date-input-native) { width: 100%; padding-right: 2.25rem; font-variant-numeric: tabular-nums; }
+.date-input-btn { position: absolute; right: 0.25rem; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--color-text-muted); cursor: pointer; }
+.date-input-btn:hover:not(:disabled) { background: var(--color-surface-subtle); color: var(--color-text); }
+.date-input-btn svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentcolor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.date-input-native { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.date-input > input:not(.date-input-native):invalid:not(:placeholder-shown):not(:focus) { border-color: var(--color-danger); }
+
+/* Vertragskopf: ein Standard für alle Chips und Signale (gleiche Höhe, Form, Schrift, Symbolgröße), unabhängig vom Inhalt */
+.object-header { --hdr-chip-h: 1.75rem; }
+.object-header :is(.object-header-chips .tag-chip, .object-header-signals .tag-chip, .object-header-signals .popover-trigger, .object-header-chips .popover-trigger) {
+  box-sizing: border-box; height: var(--hdr-chip-h); min-height: var(--hdr-chip-h); max-width: 24rem; padding: 0 var(--space-3) 0 var(--space-2); gap: 6px;
+  border-radius: var(--radius-pill); font-size: var(--text-caption); font-weight: var(--weight-semibold); line-height: 1; white-space: nowrap;
+}
+.object-header :is(.object-header-chips .tag-chip--person) { padding-left: 3px; }
+.object-header :is(.object-header-chips, .object-header-signals) .tag-chip-icon { width: 14px; height: 14px; flex: none; }
+.object-header .object-header-chips { min-height: var(--hdr-chip-h); align-content: flex-start; }
+.object-header .object-header-signals { gap: var(--space-2) 12px; }
+.object-header .risk-button .popover-trigger .tag-chip-icon, .object-header .ai-review .popover-trigger .tag-chip-icon { margin-right: 0; }
+/* Titel: höchstens zwei Zeilen, Status bleibt daneben – ein langer Vertragsname verschiebt den Kopf nicht */
+.object-header-title { flex-wrap: nowrap; align-items: center; }
+.object-header-title h1 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.object-header-title > :not(h1) { flex: none; }
+
+/* Chip-Zeilen im Kopf: erzwungener Zeilenumbruch, damit jede Zeile nur wenige zusammengehörige Chips trägt */
+.chip-break { flex-basis: 100%; height: 0; }
+@media (max-width: 800px) { .chip-break { display: none; } }
+
+/* Alle Chips des Kopfes in zwei Zeilen: Vertrag + Organisation / Kostenstelle, Geräte, Person + Prüfstand */
+.object-header-lines { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-2); min-width: 0; }
+.object-header-lines :is(.object-header-chips, .object-header-signals, .chip-family) { display: contents; }
+/* Abstand zwischen Vertragsname und den Chips darunter */
+.object-header-lines { margin-top: var(--space-3); }
+
+/* Prüfstand im Kopf: Pflicht (Aufmerksamkeit), Optional (KI-Farbe), erledigt (grün) */
+.tag-chip--done { --tag-fg: var(--color-success); --tag-bg: var(--color-success-bg); --tag-border: var(--color-success-border); }
+.tag-chip--ai { --tag-fg: var(--color-ai); --tag-bg: var(--color-ai-bg); --tag-border: var(--color-ai-border); }

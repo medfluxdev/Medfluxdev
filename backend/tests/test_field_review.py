@@ -294,7 +294,7 @@ def test_new_analysis_proposal_reopens_a_confirmed_field_only_when_it_differs(mo
 
     def proposal(display):
         return (SimpleNamespace(id="p1", field_key="dates.end_date", new_display=display, new_value=display, new_evidence=[], confidence=0.9),
-                SimpleNamespace(number=2))
+                SimpleNamespace(id="run-2", number=2))
 
     _, same = _model(monkeypatch, _data(), latest={"dates.end_date": confirmed}, proposals=[proposal("31.03.2029")])
     assert _field(same, "dates.end_date")["status"] == "decided"
@@ -495,3 +495,51 @@ def test_free_text_value_is_accepted_even_when_it_is_not_a_duration_or_date(engi
         assert saved["current"] == "Automatisch" and saved["status"] == "decided"
     finally:
         d.cleanup()
+
+
+def test_readable_title_for_technical_finding_keys():
+    from app.contracts.review.material import evidence_fact_label
+
+    assert evidence_fact_label("sla.availability_24_7") == "SLA: Verfügbarkeit 24/7"
+
+
+def test_findings_get_ranked_target_suggestions():
+    from app.contracts.review.field_review import suggest_targets
+
+    fields = [
+        {"kind": "extracted", "fact_key": "sla.service_hours", "label": "Servicezeiten", "card": "services", "card_label": "Leistungen & SLA", "current": None, "present": False},
+        {"kind": "extracted", "fact_key": "sla.emergency_availability", "label": "Notfall-Verfügbarkeit", "card": "services", "card_label": "Leistungen & SLA", "current": None, "present": False},
+        {"kind": "extracted", "fact_key": "costs.net_amount", "label": "Nettobetrag", "card": "cost", "card_label": "Finanzen", "current": "100", "present": True},
+        {"kind": "calculated", "fact_key": "sla.availability_calc", "label": "Verfügbarkeit berechnet", "card": "services", "card_label": "x", "current": None, "present": False},
+    ]
+    finding = {"source_field": "sla.availability_24_7", "label": "SLA: Verfügbarkeit 24/7", "snippet": "Die Verfügbarkeit der Anlage beträgt 98 %"}
+    result = suggest_targets(finding, fields)
+    assert [item["fact_key"] for item in result] == ["sla.emergency_availability"]
+    # ohne Treffer: keine Vorschläge, nichts wird geraten
+    assert suggest_targets({"source_field": "x.y", "label": "Sonstiges", "snippet": "Bla"}, fields) == []
+
+
+def test_contact_finding_goes_to_supplier_data_not_to_a_contract_field():
+    from app.contracts.review.field_actions import plan_finding
+    from app.contracts.review.field_review import suggest_targets
+
+    mail = {"source_field": "identity.service_email", "decision": None, "label": "Service-E-Mail", "snippet": "a@b.de"}
+    kind, extra, _ = plan_finding(mail, [], "partner", None, None, {"id": "p1", "short_name": "Siemens"})
+    assert kind == "finding_linked" and extra["target_partner"] == {"id": "p1", "name": "Siemens", "field": "email", "label": "E-Mail"}
+    with pytest.raises(ReviewError, match="Lieferant"):
+        plan_finding(mail, [], "partner", None, None, None)
+    with pytest.raises(ReviewError, match="Lieferantendaten"):
+        plan_finding({"source_field": "costs.discounts.0", "decision": None}, [], "partner", None, None, {"id": "p1"})
+
+
+def test_parse_amount_reads_german_and_english_notation():
+    from decimal import Decimal
+
+    from app.finance.service import FinanceError, parse_amount
+
+    assert parse_amount("1.200,00") == Decimal("1200.00")
+    assert parse_amount("1,250.00") == Decimal("1250.00")
+    assert parse_amount("12.000") == Decimal("12000.00")
+    assert parse_amount("1250.5 €") == Decimal("1250.50")
+    with pytest.raises(FinanceError):
+        parse_amount("abc")

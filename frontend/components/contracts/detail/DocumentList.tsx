@@ -1,5 +1,6 @@
 "use client";
 
+import FilterSelect from "@/components/ui/FilterSelect";
 import { useMemo, useState } from "react";
 import type { DetailDocument } from "@/lib/contract-detail-types";
 
@@ -91,16 +92,9 @@ export default function DocumentList({ documents, selectedId, mainId, onSelect, 
       <input type="search" placeholder="Dateien durchsuchen" value={query} onChange={(event) => setQuery(event.target.value)} />
     </label>
     <div className="doclist-filters">
-      <label><span className="visually-hidden">Dateityp</span>
-        <select value={kind} onChange={(event) => setKind(event.target.value as "" | FileKind)}>{KIND_FILTER.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select>
-      </label>
-      <label><span className="visually-hidden">Sortierung</span>
-        <select value={order} onChange={(event) => setOrder(event.target.value as "stored" | "az" | "za")}>
-          <option value="stored">Wie abgelegt</option>
-          <option value="az">Name A–Z</option>
-          <option value="za">Name Z–A</option>
-        </select>
-      </label>
+      <FilterSelect label="Dateityp" value={kind} onChange={(value) => setKind(value as "" | FileKind)} options={KIND_FILTER} />
+      <FilterSelect label="Sortierung" value={order} onChange={(value) => setOrder(value as "stored" | "az" | "za")}
+          options={[{ value: "stored", label: "Wie abgelegt" }, { value: "az", label: "Name A–Z" }, { value: "za", label: "Name Z–A" }]} />
     </div></>}
     {groups.length === 0 ? <p className="doclist-empty">Keine Datei passt zur Suche.</p> : groups.map((group) => {
       const open = !closed.has(group.key);

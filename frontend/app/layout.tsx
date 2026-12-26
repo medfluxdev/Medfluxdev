@@ -29,6 +29,8 @@ import "./master-data.css";
 import "./help.css";
 import "./styles/components.css";
 import "./styles/shell.css";
+import "./styles/classic.css";
+import "./styles/classic-layout.css";
 
 export const metadata: Metadata = {
   title: {

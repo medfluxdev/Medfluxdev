@@ -61,6 +61,11 @@ function taskRow(contractNumber = "CN-1") {
   return screen.getByRole("link", { name: contractNumber }).closest("tr") as HTMLTableRowElement;
 }
 
+async function pick(label: string, option: string) {
+  await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${label}:`) }));
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+}
+
 describe("Aufgaben (PR-4 / FE-09)", () => {
   it("zeigt einen Ladezustand während des Ladens", () => {
     apiGetMock.mockImplementation(() => new Promise(() => {}));
@@ -110,17 +115,18 @@ describe("Aufgaben (PR-4 / FE-09)", () => {
     apiGetMock.mockResolvedValue(list(item()));
     render(<TaskQueue />);
     await waitFor(() => expect(apiGetMock).toHaveBeenCalled());
-    await userEvent.selectOptions(screen.getByLabelText("Priorität filtern"), "high");
+    await pick("Priorität", "Hoch");
     await waitFor(() => expect(apiGetMock).toHaveBeenLastCalledWith(expect.stringContaining("severity=high")));
-    await userEvent.selectOptions(screen.getByLabelText("Aufgabentyp filtern"), "missing_cost");
+    await pick("Aufgabentyp", "Fehlende Kosten");
     await waitFor(() => expect(apiGetMock).toHaveBeenLastCalledWith(expect.stringContaining("item_type=missing_cost")));
   });
 
   it("bietet keine Fristen als Aufgabentyp an und verweist auf die Termine", async () => {
     await renderWithData(list(item()));
-    const types = Array.from((screen.getByLabelText("Aufgabentyp filtern") as HTMLSelectElement).options).map((option) => option.value);
-    expect(types).not.toContain("cancellation_deadline");
-    expect(types).not.toContain("contract_expiry");
+    await userEvent.click(screen.getByRole("button", { name: /^Aufgabentyp:/ }));
+    const types = screen.getAllByRole("option").map((option) => option.textContent ?? "");
+    expect(types).not.toContain("Kündigungsfrist");
+    expect(types).not.toContain("Vertragsende");
     expect(screen.getByRole("note")).toHaveTextContent("stehen unter „Termine“");
   });
 

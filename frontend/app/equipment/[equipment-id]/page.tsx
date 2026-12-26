@@ -1,5 +1,6 @@
 "use client";
 
+import DateInput, { firstInvalidDate } from "@/components/ui/DateInput";
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -50,6 +51,11 @@ export default function EquipmentDetailPage() {
 
   async function saveLifecycle() {
     if (!organizationSlug || !lifecycle) return;
+    const invalid = firstInvalidDate(document);
+    if (invalid) {
+      invalid.reportValidity();
+      return;
+    }
     setSaving(true);
     try {
       const updated = await updateEquipmentLifecycle(organizationSlug, equipmentId, {
@@ -115,7 +121,7 @@ export default function EquipmentDetailPage() {
             {lifecycle ? <SectionCard title="Betriebsstatus">
               <div className="form-grid">
                 <label>Status<select value={lifecycle.status} onChange={(event) => setLifecycle((current) => current ? { ...current, status: event.target.value as EquipmentLifecycleStatus } : current)}>{Object.entries(LIFECYCLE_LABELS).map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-                <label>Nächster Service<input type="date" value={lifecycle.next_service_date ?? ""} onChange={(event) => setLifecycle((current) => current ? { ...current, next_service_date: event.target.value || null } : current)} /></label>
+                <label>Nächster Service<DateInput  value={lifecycle.next_service_date ?? ""} onChange={(event) => setLifecycle((current) => current ? { ...current, next_service_date: event.target.value || null } : current)} /></label>
                 <label className="form-field-wide">Notiz<textarea rows={3} value={lifecycle.note ?? ""} onChange={(event) => setLifecycle((current) => current ? { ...current, note: event.target.value || null } : current)} /></label>
                 <div><Button variant="primary" disabled={saving} onClick={() => void saveLifecycle()}>Betriebsstatus speichern</Button></div>
               </div>

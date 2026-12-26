@@ -99,7 +99,7 @@ export function listPartners(
 
 /** Angabe, die eine Vertragsanalyse für den verknüpften Vertragspartner belegt gefunden hat. */
 export interface PartnerSuggestion {
-  field: "email" | "phone" | "street" | "postal_code" | "city" | "country";
+  field: "email" | "phone" | "street" | "postal_code" | "city" | "country" | "po_box" | "po_box_postal_code" | "fax" | "website" | "vat_id";
   label: string;
   value: string;
   /** Bisher beim Partner gepflegt (nur bei „abweichend“). */

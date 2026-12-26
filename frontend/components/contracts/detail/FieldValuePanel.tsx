@@ -7,9 +7,10 @@ import Signal from "@/components/ui/Signal";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api";
 import type { ContractDetailResponse, DetailDocument, FieldCandidateDto, FieldEvidenceDto, FieldReviewDto, FieldReviewFieldDto } from "@/lib/contract-detail-types";
+import SupplierLink from "./SupplierLink";
 import { decideField, getContract, setFieldEvidence, type FieldDecision as Decision } from "@/lib/domain-api/contracts";
 import { applyReextraction } from "@/lib/domain-api/reextraction";
-import { LEVEL_NAME, candidateEvidence, levelOf, shownValue } from "@/lib/field-review";
+import { AMOUNT_BASIS_FACTS, LEVEL_NAME, candidateEvidence, levelOf, parseAmount, shownValue, vatSplit, type AmountBasis } from "@/lib/field-review";
 import { formatDateTime } from "@/lib/format";
 import { preselectCandidate } from "@/lib/review/preselect";
 import { roleLabel } from "./DocumentList";
@@ -29,6 +30,30 @@ const SKIP = icon(<path d="M5 5l9 7-9 7zM19 5v14" />);
 const NEXT = icon(<path d="M5 12h14M13 6l6 6-6 6" />);
 
 const OTHER = "__other";
+
+const EUR = new Intl.NumberFormat("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/**
+ * Eigener Betrag (Jahres-/Monatskosten): ist die Zahl netto oder brutto? Die Person wählt (keine Vorauswahl); darunter steht
+ * sofort, was daraus folgt (Netto · MwSt. · Brutto). Der Betrag wird mit dieser Basis als Finanzeintrag geführt.
+ */
+function AmountBasisChoice({ review, value, basis, onChange }: { review: FieldReviewDto; value: string; basis: AmountBasis | null; onChange: (basis: AmountBasis) => void }) {
+  const rateField = review.fields.find((item) => item.fact_key === "costs.vat_rate");
+  const rate = rateField?.present && rateField.current ? parseAmount(rateField.current) : null;
+  const split = vatSplit(parseAmount(value), basis, rate);
+  const name = `vp-basis-${useId()}`;
+  return <fieldset className="vp-basis">
+    <legend className="vp-entry-label">Der Betrag ist</legend>
+    <div className="vp-basis-options">
+      {(["net", "gross"] as const).map((option) => <label key={option} className={`vp-basis-option${basis === option ? " is-on" : ""}`}>
+        <input type="radio" name={name} checked={basis === option} onChange={() => onChange(option)} />{option === "net" ? "Netto (ohne MwSt.)" : "Brutto (mit MwSt.)"}
+      </label>)}
+    </div>
+    {rate == null ? <p className="vp-muted">Der MwSt.-Satz ist noch nicht geklärt – bitte zuerst den MwSt.-Satz prüfen, sonst lässt sich der Betrag nicht richtig verbuchen.</p>
+      : !basis ? <p className="vp-muted">Bitte wählen – davon hängen Netto, MwSt. und Brutto ab.</p>
+      : split ? <p className="vp-basis-sum" aria-live="polite">Netto {EUR.format(split.net)} · MwSt. {rate} % {EUR.format(split.vat)} · Brutto {EUR.format(split.gross)}</p> : null}
+  </fieldset>;
+}
 const NONE = "__none";
 /** Standard-Begründungen des Backends: sie sind keine Begründung der Person und werden nicht als solche gezeigt. */
 const AUTO_NOTE = /^(Von Hand eingetragen|Wert gewählt \(|Wert aus dem Dokument übernommen|Abweichung geklärt)/;
@@ -71,7 +96,7 @@ export default function FieldValuePanel({
   onChanged: (detail: ContractDetailResponse | null, info: { decided: boolean }) => void;
   onShowEvidence?: (evidence: FieldEvidenceDto) => void;
   onShowPage?: (page: number | null, quote: string | null) => void;
-  onOpenAnalysis?: () => void;
+  onOpenAnalysis?: (proposalId?: string | null) => void;
   onPrev: () => void;
   onNext: () => void;
   headingRef?: RefObject<HTMLHeadingElement>;
@@ -118,6 +143,9 @@ export default function FieldValuePanel({
   const [otherValue, setOtherValue] = useState("");
   // „Nicht im Vertrag“ + eigener Wert: der Wert steht nicht im Dokument, gilt aber (z. B. mündlich vereinbart).
   const [noneValue, setNoneValue] = useState("");
+  // Eigener Betrag: netto oder brutto – die Person wählt, nichts wird angenommen.
+  const isAmount = AMOUNT_BASIS_FACTS.has(field.fact_key);
+  const [basis, setBasis] = useState<AmountBasis | null>(null);
   const [picker, setPicker] = useState(false);
   const [note, setNote] = useState("");
   const [exclude, setExclude] = useState<{ id: string; reason: string; note: string } | null>(null);
@@ -188,7 +216,7 @@ export default function FieldValuePanel({
     }
   }
 
-  const decide = (decision: Decision, extra: { candidate_key?: string | null; value?: string | null; note?: string | null; confirm_change?: boolean } = {}, success = "Gespeichert.") =>
+  const decide = (decision: Decision, extra: { candidate_key?: string | null; value?: string | null; note?: string | null; confirm_change?: boolean; amount_basis?: AmountBasis | null } = {}, success = "Gespeichert.") =>
     send(() => decideField(contractId, orgSlug, { fact_key: field.fact_key, decision, expected_version: field.version, ...extra }), success, decision !== "defer");
 
   const evidenceAction = (entry: FieldEvidenceDto, action: "primary" | "exclude" | "restore", extra: { reason?: string; note?: string } = {}) =>
@@ -202,12 +230,12 @@ export default function FieldValuePanel({
     if (isNone) {
       const own = noneValue.trim();
       action = own
-        ? { label: "Wert speichern", disabled: busy, run: () => void decide("manual", { value: own, note: reason ?? "Nicht im Vertrag – Wert von Hand ergänzt." }, "Wert eingetragen – steht nicht im Vertrag.") }
+        ? { label: "Wert speichern", disabled: busy || (isAmount && !basis), run: () => void decide("manual", { value: own, ...(isAmount ? { amount_basis: basis } : {}), note: reason ?? "Nicht im Vertrag – Wert von Hand ergänzt." }, "Wert eingetragen – steht nicht im Vertrag.") }
         : { label: "Speichern", disabled: busy, run: () => void decide("not_in_document", { note: reason }, "Als „nicht im Vertrag“ festgehalten.") };
     }
     else if (isOther) {
       const text = otherValue.trim();
-      action = { label: "Speichern", disabled: busy || !text, run: () => void decide("manual", { value: text, note: reason }, "Wert gespeichert.") };
+      action = { label: "Speichern", disabled: busy || !text || (isAmount && !basis), run: () => void decide("manual", { value: text, ...(isAmount ? { amount_basis: basis } : {}), note: reason }, "Wert gespeichert.") };
     } else if (selected) {
       const stored = selected.candidate.is_current && field.present;
       action = stored
@@ -398,7 +426,7 @@ export default function FieldValuePanel({
               </label>
               <div className="vp-card-tools">
                 <button type="button" className="vp-link" onClick={() => show(card)} disabled={!card.entry && card.page == null}>{DOC}Im Dokument zeigen</button>
-                {card.candidate.proposal_id && onOpenAnalysis ? <button type="button" className="vp-link" onClick={onOpenAnalysis}>Dort übernehmen</button> : null}
+                {card.candidate.proposal_id && onOpenAnalysis ? <button type="button" className="vp-link" onClick={() => onOpenAnalysis(card.candidate.proposal_id)}>Dort übernehmen</button> : null}
                 {menu.length ? <ActionMenu items={menu} label={`Weitere Aktionen zu ${card.shown}`} /> : null}
               </div>
             </div>;
@@ -450,11 +478,13 @@ export default function FieldValuePanel({
           {isNone ? <div className="vp-entry">
             <div className="vp-entry-head"><label className="vp-entry-label" htmlFor="vp-none-value">Wert, der trotzdem gilt (optional)</label></div>
             <input id="vp-none-value" className="vp-input vp-input--lg" inputMode={mode === "decimal" ? "decimal" : "text"} placeholder="z. B. mündlich vereinbart – leer lassen, wenn es keinen Wert gibt" value={noneValue} onChange={(event) => setNoneValue(event.target.value)} />
+            {isAmount && noneValue.trim() ? <AmountBasisChoice review={review} value={noneValue} basis={basis} onChange={setBasis} /> : null}
           </div> : null}
           {otherOpen ? <div className="vp-entry">
             <div className="vp-entry-head"><span className="vp-entry-label" aria-hidden="true">Ihr Wert</span><button type="button" className="vp-link" onClick={closeOther}>Abbrechen</button></div>
             <input ref={otherInput} className="vp-input vp-input--lg" aria-label="Eigener Wert" inputMode={mode === "decimal" ? "decimal" : "text"} placeholder={placeholder} value={otherValue}
               onChange={(event) => setOtherValue(event.target.value)} onFocus={() => setPicked(OTHER)} />
+            {isAmount && otherValue.trim() ? <AmountBasisChoice review={review} value={otherValue} basis={basis} onChange={setBasis} /> : null}
             {pickerStart ? <>
               <button type="button" className="btn btn-sm vp-mark" aria-expanded={picker} onClick={() => setPicker(!picker)}>{MARK}Stelle im Dokument markieren</button>
               {picker ? <PageTextPicker contractId={contractId} orgSlug={orgSlug} documentVersionId={pickerStart.documentVersionId} page={pickerStart.page} documents={pickerDocs}
@@ -467,6 +497,7 @@ export default function FieldValuePanel({
         {error ? <InlineAlert tone="critical" role="alert" action={<button type="button" className="btn btn-sm" onClick={() => setError(null)}>Schließen</button>}>{error}</InlineAlert> : null}
         {children}
       </>}
+      {showDecided && field.fact_key === "identity.supplier" ? <SupplierLink contractId={contractId} orgSlug={orgSlug} supplierName={field.current ?? field.document_value ?? null} onLinked={() => onChanged(null, { decided: false })} /> : null}
     </div>
 
     <footer className="vp-foot">

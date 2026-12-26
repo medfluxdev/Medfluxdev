@@ -153,6 +153,9 @@ EVIDENCE_TO_FIELD: dict[str, str] = {
 }
 
 # Weitere Funde, die zu Stammdaten des Vertragspartners gehören (eigener Weg: Vorschläge am Partner).
+# Kontaktfunde, die in die Lieferantendaten (Vertragspartner-Stammdaten) gehören: Fund -> (Partnerfeld, Bezeichnung).
+PARTNER_FIELDS = {"identity.service_email": ("email", "E-Mail"), "identity.service_phone": ("phone", "Telefon")}
+
 CONTACT_FINDINGS = frozenset({
     "identity.service_email", "identity.service_phone", "identity.contact_person", "identity.customer_number",
 })

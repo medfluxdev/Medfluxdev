@@ -1,5 +1,6 @@
 "use client";
 
+import FilterSelect from "@/components/ui/FilterSelect";
 import Link from "next/link";
 import { REVIEW_TARGET, contractHref, notEvaluableLink } from "@/lib/fix-targets";
 import { useCallback, useEffect, useState } from "react";
@@ -13,6 +14,12 @@ import { formatDate } from "@/lib/format";
 import { listDeadlines, type DeadlineDto, type DeadlineStatus } from "@/lib/domain-api/deadlines";
 import { listRenewals } from "@/lib/domain-api/registerGrid";
 
+const STATUS_CHOICES = [
+  { value: "open", label: "Offen" },
+  { value: "done", label: "Erledigt" },
+  { value: "cancelled", label: "Abgebrochen" },
+  { value: "all", label: "Alle" },
+];
 const HORIZONS = [
   { value: "7", label: "7 Tage" },
   { value: "30", label: "30 Tage" },
@@ -119,8 +126,8 @@ export default function DeadlineList({ organizationSlug }: { organizationSlug: s
     <section className="cw-section dl-filter">
       <div className="rg-toolbar">
         <label className="rg-check"><input type="checkbox" checked={mine} onChange={(event) => change(event.target.checked, horizon)} />Nur meine</label>
-        <label>Zeitraum <select value={horizon} onChange={(event) => change(mine, event.target.value)}>{HORIZONS.map((item) => <option key={item.label} value={item.value}>{item.label}</option>)}</select></label>
-        <label>Status <select value={status} onChange={(event) => setStatus(event.target.value as DeadlineStatus | "all")}><option value="open">Offen</option><option value="done">Erledigt</option><option value="cancelled">Abgebrochen</option><option value="all">Alle</option></select></label>
+        <FilterSelect label="Zeitraum" value={horizon} onChange={(value) => change(mine, value)} options={HORIZONS} />
+        <FilterSelect label="Status" value={status} onChange={(value) => setStatus(value as DeadlineStatus | "all")} options={STATUS_CHOICES} />
         {overdue.length > 0 ? <Signal tone="critical">{overdue.length} überfällig</Signal> : null}
       </div>
     </section>

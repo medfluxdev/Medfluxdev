@@ -1,6 +1,6 @@
 import type { SignalTone } from "@/components/ui/Signal";
 import type {
-  ContractDetailResponse, EvidenceRef, FieldCandidateDto, FieldEvidenceDto, FieldFindingDto, FieldReviewDto, FieldReviewFieldDto,
+  ContractDetailResponse, EvidenceRef, FieldCandidateDto, FieldEvidenceDto, FieldFindingDto, AnalysisItemDto, FieldReviewDto, FieldReviewFieldDto,
   FieldStageDto, FieldStatus, FieldTier, SourceState,
 } from "@/lib/contract-detail-types";
 
@@ -60,12 +60,30 @@ export function stageFindings(review: FieldReviewDto | null | undefined, level: 
   return level === "optional" ? review?.findings ?? [] : [];
 }
 
-/** Zähler einer Stufe samt Weiteren Informationen (Optional): jede Information ist ein Schritt, entschieden = zugeordnet, notiert oder ausgeblendet. */
+/** Offene Analyse-Vorschläge ohne eigene Prüf-Angabe: Teil der Stufe Optional (nach den Feldern und Weiteren Informationen). */
+export function stageAnalysis(review: FieldReviewDto | null | undefined, level: ReviewLevel): AnalysisItemDto[] {
+  return level === "optional" ? review?.analysis_items ?? [] : [];
+}
+
+/**
+ * Steht ein offener Analyse-Vorschlag in der Prüfung noch zur Entscheidung an? Ein Vorschlag zählt nur, wenn die Prüfung ihn
+ * zeigt (Kandidat einer Angabe mit offener Entscheidung oder Analyse-Schritt in Optional). Was die Prüfung als erledigt führt
+ * (z. B. gleicher Wert wie der bestätigte), ist kein offener Punkt mehr – KI-Analyse und Prüfung zählen dasselbe.
+ * Ohne Prüfdaten gilt der Vorschlag als offen.
+ */
+export function proposalOpenInReview(row: { id: string; key: string }, review: FieldReviewDto | null | undefined): boolean {
+  if (!review) return true;
+  if ((review.analysis_items ?? []).some((item) => item.key === row.key)) return true;
+  return review.fields.some((field) => field.decision_needed && field.candidates.some((candidate) => candidate.proposal_id === row.id));
+}
+
+/** Zähler einer Stufe samt Weiteren Informationen und Analyse-Vorschlägen (Optional): jede Information ist ein Schritt, entschieden = zugeordnet, notiert oder ausgeblendet. */
 export function stageCounts(review: FieldReviewDto | null | undefined, level: ReviewLevel): { total: number; open: number; decided: number } {
   const base = levelCounts(review, level);
   const findings = stageFindings(review, level);
   const open = findings.filter((finding) => finding.decision === null).length;
-  return { total: base.total + findings.length, open: base.open + open, decided: base.decided + findings.length - open };
+  const analysis = stageAnalysis(review, level).length;
+  return { total: base.total + findings.length + analysis, open: base.open + open + analysis, decided: base.decided + findings.length - open };
 }
 
 /** Zähler einer Stufe aus den Stufen des Backends (nicht aus den Feldern, damit Berechnetes und Nachweise nicht mitzählen). */
@@ -209,4 +227,35 @@ export function shownValue(review: FieldReviewDto | null | undefined, factKey: s
     return `${NUMBER_DE.format(value)}${currency ? ` ${currency}` : ""}`;
   }
   return text;
+}
+
+/** Prüf-Angaben mit einem Geldbetrag, bei dem beim Eintragen netto/brutto gewählt wird (wie im Backend `REVIEW_COST_FACTS`). */
+export const AMOUNT_BASIS_FACTS = new Set(["costs.annual", "costs.monthly_recurring", "costs.monthly_net"]);
+
+export type AmountBasis = "net" | "gross";
+
+/** „1.200,00“, „1200,5“, „1,250.00“ -> Zahl; nicht lesbar -> null (gleiche Regeln wie im Backend). */
+export function parseAmount(text: string | null | undefined): number | null {
+  let raw = (text ?? "").replace(/[^\d,.-]/g, "");
+  if (!/\d/.test(raw)) return null;
+  if (raw.includes(",") && raw.includes(".")) {
+    const decimal = raw.lastIndexOf(",") > raw.lastIndexOf(".") ? "," : ".";
+    const thousands = decimal === "," ? "." : ",";
+    raw = raw.split(thousands).join("").replace(decimal, ".");
+  } else if (raw.includes(",")) {
+    raw = raw.split(",").length === 2 ? raw.replace(",", ".") : raw.split(",").join("");
+  } else if ((raw.match(/\./g) ?? []).length > 1 || (raw.includes(".") && raw.split(".")[1].length === 3)) {
+    raw = raw.split(".").join("");
+  }
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : null;
+}
+
+/** Netto, MwSt.-Betrag und Brutto zu einem eingegebenen Betrag; ohne Basis, Betrag oder Satz null. */
+export function vatSplit(amount: number | null, basis: AmountBasis | null, ratePercent: number | null): { net: number; vat: number; gross: number } | null {
+  if (amount == null || basis == null || ratePercent == null) return null;
+  const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+  const net = basis === "net" ? amount : amount / (1 + ratePercent / 100);
+  const gross = basis === "gross" ? amount : amount * (1 + ratePercent / 100);
+  return { net: round(net), vat: round(gross - net), gross: round(gross) };
 }

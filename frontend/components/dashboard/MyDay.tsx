@@ -1,5 +1,6 @@
 "use client";
 
+import FilterSelect from "@/components/ui/FilterSelect";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -9,7 +10,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import Skeleton from "@/components/ui/Skeleton";
 import { getContract } from "@/lib/domain-api/contracts";
 import { listDeadlines, type DeadlineDto } from "@/lib/domain-api/deadlines";
-import { getGrid, getPortfolioReport, listRenewals, type GridResponse, type NotEvaluableItem, type PortfolioReport, type RenewalListItem } from "@/lib/domain-api/registerGrid";
+import { getGrid, getPortfolioReport, getReviewQueue, listRenewals, type GridResponse, type NotEvaluableItem, type PortfolioReport, type RenewalListItem } from "@/lib/domain-api/registerGrid";
 import { FINANCE_ENTRIES_TARGET, NO_FINANCE_FILTERS, contractHref, notEvaluableLink, registerField, registerHref } from "@/lib/fix-targets";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { deadlineOrigin } from "@/lib/deadline-origin";
@@ -77,7 +78,8 @@ interface State {
   costs: GridResponse | null;
   withoutCosts: GridResponse | null;
   /** Verträge mit offener KI-Prüfung (die ersten drei) und, sobald geladen, wie viele wesentliche Entscheidungen warten. */
-  reviewItems: { id: string; name: string; essentialOpen: number | null }[];
+  reviewItems: { id: string; name: string; requiredOpen: number }[];
+  reviewComplete: boolean;
 }
 
 // „Mein Tag“ (v5): Begrüßung mit den drei Kennzahlen in einer Zeile, darunter ein Block mit zwei Reitern –
@@ -85,7 +87,7 @@ interface State {
 // Alle Zahlen aus denselben Quellen wie Vertragsliste, Fristen und Analysen; keine Beispieldaten.
 export default function MyDay({ organizationSlug }: { organizationSlug: string }) {
   const { account, role } = useAuth();
-  const [state, setState] = useState<State>({ deadlines: null, renewals: null, notEvaluable: [], portfolio: null, reviewCount: null, costs: null, withoutCosts: null, reviewItems: [] });
+  const [state, setState] = useState<State>({ deadlines: null, renewals: null, notEvaluable: [], portfolio: null, reviewCount: null, costs: null, withoutCosts: null, reviewItems: [], reviewComplete: true });
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [chosen, setChosen] = useState<MyDayTab | null>(null);
@@ -101,25 +103,20 @@ export default function MyDay({ organizationSlug }: { organizationSlug: string }
       listDeadlines(organizationSlug, { status: "open", mine: true, dueBefore: isoInDays(FETCH_DAYS) }),
       listRenewals(organizationSlug, 90),
       getPortfolioReport(organizationSlug),
-      reviewer ? getGrid(organizationSlug, { columns: ["register_number"], filters: [{ column: "review_pending", op: "is", value: true }] }, { offset: 0, limit: 3 }) : Promise.resolve(null),
+      reviewer ? getReviewQueue(organizationSlug, 5) : Promise.resolve(null),
       getGrid(organizationSlug, { columns: ["register_number", "short_description", "annual_cost"], filters: [] }, { offset: 0, limit: 200 }),
       getGrid(organizationSlug, { columns: ["register_number", "short_description"], filters: NO_FINANCE_FILTERS }, { offset: 0, limit: 5 }),
     ]).then(([deadlines, renewals, portfolio, review, costs, withoutCosts]) => {
       const items = review.status === "fulfilled" && review.value
-        ? review.value.items.map((item) => ({ id: item.contract_id, name: [item.values.register_number, item.values.short_description].filter(Boolean).join(" · ") || "Vertrag", essentialOpen: null as number | null }))
+        ? review.value.items.map((item) => ({ id: item.contract_id, name: [item.register_number, item.short_description].filter(Boolean).join(" · ") || "Vertrag", requiredOpen: item.required_open }))
         : [];
-      // Wie viele wesentliche Entscheidungen warten, steht in der Prüfung des Vertrags – für die ersten drei nachladen.
-      items.forEach((item) => {
-        getContract(item.id, organizationSlug)
-          .then((detail) => setState((current) => ({ ...current, reviewItems: current.reviewItems.map((entry) => (entry.id === item.id ? { ...entry, essentialOpen: detail.field_review?.essential_open ?? null } : entry)) })))
-          .catch(() => undefined);
-      });
       setState({
         deadlines: deadlines.status === "fulfilled" ? deadlines.value.items : null,
         renewals: renewals.status === "fulfilled" ? renewals.value.items : null,
         notEvaluable: renewals.status === "fulfilled" ? renewals.value.not_evaluable ?? [] : [],
         portfolio: portfolio.status === "fulfilled" ? portfolio.value : null,
         reviewCount: review.status === "fulfilled" && review.value ? review.value.total : null,
+        reviewComplete: review.status === "fulfilled" && review.value ? review.value.complete : true,
         costs: costs.status === "fulfilled" ? costs.value : null,
         withoutCosts: withoutCosts.status === "fulfilled" ? withoutCosts.value : null,
         reviewItems: items,
@@ -252,13 +249,13 @@ export default function MyDay({ organizationSlug }: { organizationSlug: string }
                           {state.reviewItems.map((item) => <article key={item.id} className="my-card my-card--ai">
                             <header className="my-card-head">
                               <span className="my-card-icon" aria-hidden="true">{ICONS.spark}</span>
-                              <div className="my-card-text"><span className="my-card-word">KI-Prüfung</span><h4>{item.name}</h4></div>
-                              {item.essentialOpen ? <span className="my-card-unit">{item.essentialOpen} wesentlich</span> : null}
+                              <div className="my-card-text"><span className="my-card-word">Prüfung</span><h4>{item.name}</h4></div>
+                              <span className="my-card-unit">{item.requiredOpen} Pflicht</span>
                             </header>
-                            <p className="my-card-context">{item.essentialOpen ? `${item.essentialOpen} wesentliche ${item.essentialOpen === 1 ? "Entscheidung wartet" : "Entscheidungen warten"}` : "Vorschläge der KI bestätigen oder korrigieren"}</p>
-                            <Link className="btn my-card-action" href={`/contracts/${item.id}?tab=documents&subtab=review`}>Wesentliche Angaben prüfen<span className="visually-hidden">: {item.name}</span>{CHEVRON}</Link>
+                            <p className="my-card-context">{item.requiredOpen} {item.requiredOpen === 1 ? "Pflichtangabe wartet" : "Pflichtangaben warten"} auf Ihre Entscheidung</p>
+                            <Link className="btn my-card-action" href={`/contracts/${item.id}?tab=documents&subtab=review`}>Pflichtangaben prüfen<span className="visually-hidden">: {item.name}</span>{CHEVRON}</Link>
                           </article>)}
-                          {(state.reviewCount ?? 0) > state.reviewItems.length ? <p className="my-col-more"><Link href="/register?ansicht=review">und {(state.reviewCount ?? 0) - state.reviewItems.length} weitere {(state.reviewCount ?? 0) - state.reviewItems.length === 1 ? "Vertrag" : "Verträge"} →</Link></p> : null}
+                          {!state.reviewComplete || (state.reviewCount ?? 0) > state.reviewItems.length ? <p className="my-col-more"><Link href="/register?ansicht=review">weitere Verträge in der Vertragsliste prüfen →</Link></p> : null}
                         </> : rows.length === 0 ? <p className="my-col-empty">Nichts offen</p> : rows.map((row, index) => (
                           <article key={row.key} className={`my-card my-card--${row.tone}${column.id === "urgent" && index === 0 ? " is-first" : ""}`}>
                             <header className="my-card-head">
@@ -286,13 +283,10 @@ export default function MyDay({ organizationSlug }: { organizationSlug: string }
               : <div className="my-board my-board--dates">
                 <div className="my-board-bar">
                   <h2 className="my-board-title">Anstehende Termine<span>{dated.length} {dated.length === 1 ? "Termin" : "Termine"}</span></h2>
-                  <label className="my-filter">Zeitraum<select value={horizon} onChange={(event) => setHorizon(Number(event.target.value))}>
-                    {HORIZONS.map((item) => <option key={item.days} value={item.days}>{item.label}</option>)}
-                  </select></label>
-                  <label className="my-filter">Terminart<select value={kindFilter} onChange={(event) => setKindFilter(event.target.value as "" | TerminKind)}>
-                    <option value="">Alle Terminarten</option>
-                    {TERMIN_KIND_ORDER.map((kind) => <option key={kind} value={kind}>{kind}</option>)}
-                  </select></label>
+                  <FilterSelect label="Zeitraum" align="end" value={String(horizon)} onChange={(value) => setHorizon(Number(value))}
+                    options={HORIZONS.map((item) => ({ value: String(item.days), label: item.label }))} />
+                  <FilterSelect label="Terminart" align="end" value={kindFilter} onChange={(value) => setKindFilter(value as "" | TerminKind)}
+                    options={[{ value: "", label: "Alle Terminarten" }, ...TERMIN_KIND_ORDER.map((kind) => ({ value: kind, label: kind }))]} />
                 </div>
                 {dated.length === 0 ? <p className="my-day-empty">Keine Termine in den nächsten {horizon} Tagen.</p> : <div className="my-board-cols">
                   {dateColumns.map((column) => <section key={column.id} className={`my-col my-col--${column.id}`} aria-labelledby={`my-dcol-${column.id}`}>
@@ -327,10 +321,8 @@ export default function MyDay({ organizationSlug }: { organizationSlug: string }
               : <div className="my-board my-board--dates">
                 <div className="my-board-bar">
                   <h2 className="my-board-title">Kündigungsfristen im Blick<span>{notices.length + state.notEvaluable.length} {notices.length + state.notEvaluable.length === 1 ? "Vertrag" : "Verträge"}</span></h2>
-                  <label className="my-filter">Sortierung<select value={noticeSort} onChange={(event) => setNoticeSort(event.target.value as "date" | "cost")}>
-                    <option value="date">Nach Frist sortiert</option>
-                    <option value="cost">Nach Kosten sortiert</option>
-                  </select></label>
+                  <FilterSelect label="Sortierung" align="end" value={noticeSort} onChange={(value) => setNoticeSort(value as "date" | "cost")}
+                    options={[{ value: "date", label: "Nach Frist sortiert" }, { value: "cost", label: "Nach Kosten sortiert" }]} />
                 </div>
                 <div className="my-board-cols">
                   {noticeColumns.map((column) => <section key={column.id} className={`my-col my-col--${column.id}`} aria-labelledby={`my-ncol-${column.id}`}>

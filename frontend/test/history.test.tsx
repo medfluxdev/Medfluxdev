@@ -21,6 +21,11 @@ function entry(overrides: Partial<HistoryEntry>): HistoryEntry {
   return { id: "x", kind: "activity", category: "contract", at: "2026-10-04T10:15:00Z", actor: "Anna", event: "contract.register_updated", label: "Stammdaten geändert", details: {}, ...overrides };
 }
 
+async function pick(label: string, option: string) {
+  await userEvent.click(screen.getByRole("button", { name: new RegExp(`^${label}:`) }));
+  await userEvent.click(await screen.findByRole("option", { name: option }));
+}
+
 describe("Vertragshistorie", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -66,8 +71,8 @@ describe("Organisationsweite Historie", () => {
     expect(within(row).getByRole("link", { name: "000001 · Wartung CT" })).toHaveAttribute("href", "/contracts/c-1");
     expect(await axe(container)).toHaveNoViolations();
 
-    await user.selectOptions(screen.getByLabelText("Benutzer"), "u-1");
-    await user.selectOptions(screen.getByLabelText("Bereich"), "finance");
+    await pick("Benutzer", "Anna");
+    await pick("Bereich", "Finanzen");
     await waitFor(() => expect(api.listHistory).toHaveBeenLastCalledWith("test-klinik", { account_id: "u-1", category: "finance" }, { limit: 50, offset: 0 }));
 
     await user.click(screen.getByRole("button", { name: "CSV exportieren" }));

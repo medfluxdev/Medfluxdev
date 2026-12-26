@@ -277,11 +277,12 @@ def renewal_brief(session: Session, contract: Contract, as_of: date, visible: Op
 
 
 def upcoming_renewals(rows: list[GridRow], as_of: date, days: int) -> list[GridRow]:
-    until = as_of + timedelta(days=days)
+    """Verträge mit Kündigungsfrist im Zeitraum; `days <= 0` = alle Verträge mit berechneter Frist."""
+    until = as_of + timedelta(days=days) if days > 0 else None
     out = [
         row for row in rows
         if row.values["business_status"] in RUNNING and row.values["cancel_by"] is not None
-        and as_of - timedelta(days=30) <= row.values["cancel_by"] <= until
+        and as_of - timedelta(days=30) <= row.values["cancel_by"] and (until is None or row.values["cancel_by"] <= until)
     ]
     return sorted(out, key=lambda row: row.values["cancel_by"])
 

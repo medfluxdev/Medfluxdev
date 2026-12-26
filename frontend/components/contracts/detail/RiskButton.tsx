@@ -66,7 +66,7 @@ export default function RiskButton({ contractId, orgSlug, risk, warnings, canEdi
   const suffix = risk.override ? " · festgelegt" : risk.confirmed ? " · bestätigt" : "";
   return <Popover
     className={`risk-button risk-button--${effective ?? "unknown"}`}
-    label={<><span aria-hidden="true">⚠ </span>Risiko {label(effective)}{suffix}</>}
+    label={<><svg className="tag-chip-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5 22 20H2z" /><path d="M12 10v4M12 17v.5" /></svg>Risiko {label(effective)}{suffix}</>}
     panelLabel="Risiko des Vertrags"
     wide
   >

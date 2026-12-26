@@ -11,7 +11,7 @@ import ThemeToggle from "@/components/shell/ThemeToggle";
 import Breadcrumbs, { type Crumb } from "@/components/ui/Breadcrumbs";
 import { ROLE_LABELS, type AccountRole } from "@/lib/auth-types";
 import { Icon, pageFor } from "./navigation";
-import { TEXT_SIZES, stepTextSize, usePreferences, type Density, type ListTextSize, type TextSize, type ThemePreference } from "./preferences";
+import { DESIGN_STYLES, TEXT_SIZES, stepTextSize, usePreferences, type Density, type DesignStyle, type ListTextSize, type TextSize, type ThemePreference } from "./preferences";
 
 interface Props {
   onOpenMenu: () => void;
@@ -100,6 +100,12 @@ export default function AppTopbar({ onOpenMenu, onOpenPalette, onOpenDeveloper }
               ) : null}
               <fieldset className="shell-prefs">
                 <legend>Darstellung</legend>
+                <div className="shell-style" role="radiogroup" aria-label="Darstellungsart">
+                  <span className="shell-zoom-label">Darstellungsart</span>
+                  {DESIGN_STYLES.map((item) => (
+                    <button key={item.value} type="button" role="radio" aria-checked={prefs.designStyle === item.value} className={`btn btn-sm${prefs.designStyle === item.value ? " btn-primary" : ""}`} onClick={() => updatePrefs({ designStyle: item.value as DesignStyle })}>{item.label}</button>
+                  ))}
+                </div>
                 <div className="shell-zoom" role="group" aria-label="Größe der Darstellung">
                   <span className="shell-zoom-label">Größe</span>
                   <button type="button" className="btn btn-sm" aria-label="Kleiner" disabled={prefs.textSize === TEXT_SIZES[0].value} onClick={() => updatePrefs({ textSize: stepTextSize(prefs.textSize, -1) })}>−</button>

@@ -1,5 +1,6 @@
 "use client";
 
+import DateInput from "@/components/ui/DateInput";
 import { useState } from "react";
 import { apiPost } from "@/lib/api";
 import type {
@@ -176,8 +177,8 @@ export default function OverridePanel({ data, orgSlug, onReload }: Props) {
       <div className="override-group">
         <h3>Vertragsbeginn (ereignisbasiert)</h3>
         <div className="override-row">
-          <input
-            type="date"
+          <DateInput
+
             value={eventDate}
             onChange={(e) => setEventDate(e.target.value)}
             aria-label="Übergabedatum / tatsächlicher Vertragsbeginn"

@@ -37,9 +37,11 @@ describe("Dokumente – Liste ab 6 Dateien", () => {
     expect(within(nav).getByRole("button", { name: "Nachträge (1)" })).toBeInTheDocument();
     await user.clear(screen.getByRole("searchbox", { name: "Dateien durchsuchen" }));
 
-    await user.selectOptions(screen.getByRole("combobox", { name: "Dateityp" }), "word");
+    await user.click(screen.getByRole("button", { name: /^Dateityp:/ }));
+    await user.click(screen.getByRole("option", { name: "Word" }));
     expect(within(nav).getAllByRole("button", { name: /\.(pdf|xlsx|docx)/ }).map((node) => node.textContent)).toEqual([expect.stringContaining("Ansprechpartner.docx")]);
-    await user.selectOptions(screen.getByRole("combobox", { name: "Dateityp" }), "");
+    await user.click(screen.getByRole("button", { name: /^Dateityp:/ }));
+    await user.click(screen.getByRole("option", { name: "Alle Typen" }));
 
     await user.click(within(nav).getByRole("button", { name: "Anlagen (3)" }));
     expect(within(nav).queryByRole("button", { name: /Geräteliste/ })).not.toBeInTheDocument();

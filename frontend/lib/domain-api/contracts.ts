@@ -184,6 +184,8 @@ export function decideField(
     candidate_key?: string | null;
     value?: string | null;
     note?: string | null;
+    /** Eigener Betrag (Jahres-/Monatskosten): netto oder brutto – danach rechnen alle Kostenwerte richtig. */
+    amount_basis?: "net" | "gross" | null;
     /** Die Wertänderung wurde ausdrücklich gezeigt und bestätigt (nötig, wenn ein anderer Kandidat gilt). */
     confirm_change?: boolean;
     /** `version` des Felds beim Laden; weicht der Stand ab, antwortet der Server mit 409. */
@@ -212,7 +214,7 @@ export function setFieldEvidence(
 export function decideFinding(
   contractId: string,
   organizationSlug: string,
-  payload: { finding_key: string; decision: "link" | "note" | "dismiss" | "restore"; target_fact_key?: string | null; note?: string | null },
+  payload: { finding_key: string; decision: "link" | "note" | "dismiss" | "restore" | "partner"; target_fact_key?: string | null; note?: string | null },
 ) {
   return apiPost<ContractDetailResponse>(
     `/api/contracts/${encodeURIComponent(contractId)}/field-review/finding?organization_slug=${encodeURIComponent(organizationSlug)}`,

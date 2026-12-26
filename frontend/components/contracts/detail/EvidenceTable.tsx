@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { EvidenceRef } from "@/lib/contract-detail-types";
 import { LEVEL_NAME, type ReviewLevel } from "@/lib/field-review";
-import FilterSelect from "./FilterSelect";
+import FilterSelect from "@/components/ui/FilterSelect";
 import { EVIDENCE_SECTIONS, STATUS_VIEW, matchKey, type EvidenceRow, type EvidenceStatus } from "@/lib/evidence";
 
 const FILTERS: { value: "" | EvidenceStatus; label: string }[] = [

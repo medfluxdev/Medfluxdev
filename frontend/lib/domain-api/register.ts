@@ -181,7 +181,7 @@ export function getContractRegister(organizationSlug: string, contractId: string
 
 /** Angaben zum Vertragspartner, die die KI im Vertrag gefunden hat (nur lesen; zum Vorbelegen von „Neuer Partner“). */
 export interface PartnerPrefill {
-  values: Partial<Record<"email" | "phone" | "street" | "postal_code" | "city" | "country", string>>;
+  values: Partial<Record<"email" | "phone" | "street" | "postal_code" | "city" | "country" | "po_box" | "po_box_postal_code" | "fax" | "website" | "vat_id" | "short_name" | "name1", string>>;
   sources: { field: string; label: string; page: number | null; quote: string | null }[];
 }
 

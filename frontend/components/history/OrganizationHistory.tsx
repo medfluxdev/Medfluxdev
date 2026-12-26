@@ -1,5 +1,7 @@
 "use client";
 
+import DateInput from "@/components/ui/DateInput";
+import FilterSelect from "@/components/ui/FilterSelect";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -101,20 +103,14 @@ export default function OrganizationHistory({ organizationSlug }: { organization
 
   return <div className="rg-panel">
     <form className="cw-section hist-filters" aria-label="Historie filtern" onSubmit={(event) => event.preventDefault()}>
-      <label>Benutzer<select value={filters.account_id ?? ""} onChange={(event) => update("account_id", event.target.value)}>
-        <option value="">Alle</option>
-        {(page?.actors ?? []).map((item) => <option key={item.account_id} value={item.account_id}>{item.display_name}</option>)}
-      </select></label>
-      <label>Bereich<select value={filters.category ?? ""} onChange={(event) => update("category", event.target.value)}>
-        <option value="">Alle</option>
-        {(page?.categories ?? []).map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
-      </select></label>
-      <label>Vertrag<select value={filters.contract_id ?? ""} onChange={(event) => update("contract_id", event.target.value)}>
-        <option value="">Alle</option>
-        {contracts.map((item) => <option key={item.contract_id} value={item.contract_id}>{item.register_number ?? item.contract_number ?? "–"} · {item.contract_title ?? item.supplier ?? "ohne Titel"}</option>)}
-      </select></label>
-      <label>Von<input type="date" value={filters.date_from ?? ""} onChange={(event) => update("date_from", event.target.value)} /></label>
-      <label>Bis<input type="date" value={filters.date_to ?? ""} onChange={(event) => update("date_to", event.target.value)} /></label>
+      <FilterSelect label="Benutzer" value={filters.account_id ?? ""} onChange={(value) => update("account_id", value)}
+        options={[{ value: "", label: "Alle" }, ...(page?.actors ?? []).map((item) => ({ value: item.account_id, label: item.display_name }))]} />
+      <FilterSelect label="Bereich" value={filters.category ?? ""} onChange={(value) => update("category", value)}
+        options={[{ value: "", label: "Alle" }, ...(page?.categories ?? []).map((item) => ({ value: item.key, label: item.label }))]} />
+      <FilterSelect label="Vertrag" value={filters.contract_id ?? ""} onChange={(value) => update("contract_id", value)}
+        options={[{ value: "", label: "Alle" }, ...contracts.map((item) => ({ value: item.contract_id, label: `${item.register_number ?? item.contract_number ?? "–"} · ${item.contract_title ?? item.supplier ?? "ohne Titel"}` }))]} />
+      <label>Von<DateInput  value={filters.date_from ?? ""} onChange={(event) => update("date_from", event.target.value)} /></label>
+      <label>Bis<DateInput  value={filters.date_to ?? ""} onChange={(event) => update("date_to", event.target.value)} /></label>
       <div className="rg-actions">
         <button type="button" className="btn" onClick={() => { setFilters({}); setOffset(0); }}>Zurücksetzen</button>
         {canExport ? <button type="button" className="btn" onClick={() => void exportCsv()}>CSV exportieren</button> : null}

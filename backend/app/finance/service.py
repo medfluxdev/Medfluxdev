@@ -286,6 +286,11 @@ def refresh_maintained_cost(session: Session, contract: Contract, as_of: Optiona
     contract.maintained_annual_currency = rate["currency"] if rate else None
     contract.maintained_cost_as_of = as_of if rate else None
     session.flush()
+    if rate:
+        # Gepflegte Jahreskosten vorhanden: die Aufgabe „Kosten fehlen“ aus der KI-Analyse ist damit erledigt.
+        from app.contracts.review.service import close_missing_cost_items
+
+        close_missing_cost_items(session, organization_id=contract.organization_id, contract_id=contract.id)
 
 
 def refresh_all_maintained_costs(session: Session, as_of: date, organization_id: Optional[uuid.UUID] = None) -> int:
@@ -577,3 +582,63 @@ def export_csv(session: Session, contract: Contract, directions: set[str]) -> st
             row.valid_to.strftime("%d.%m.%Y") if row.valid_to else "", row.origin, (row.note or "").replace("\n", " "),
         ])
     return buffer.getvalue()
+
+
+# --------------------------------------------------------------------------- Betrag aus der Prüfung
+
+#: Prüf-Angaben mit einem Geldbetrag, der in die Finanzeinträge gehört: Angabe -> (Intervall, Bezeichnung).
+REVIEW_COST_FACTS = {
+    "costs.annual": ("annual", "Jährliche Gesamtkosten"),
+    "costs.monthly_recurring": ("monthly", "Wiederkehrende Kosten (monatlich)"),
+    "costs.monthly_net": ("monthly", "Wiederkehrende Kosten (monatlich)"),
+}
+
+
+def parse_amount(text: Any) -> Decimal:
+    """„1.200,00“, „1200,5“, „1200.50 €“ -> Decimal; nicht lesbar -> FinanceError."""
+    raw = "".join(ch for ch in str(text or "") if ch.isdigit() or ch in ",.-")
+    if not raw or not any(ch.isdigit() for ch in raw):
+        raise FinanceError(422, "Der Betrag ist nicht lesbar. Bitte eine Zahl eintragen, z. B. 1.200,00.")
+    if "," in raw and "." in raw:
+        # Das letzte Zeichen trennt die Dezimalstellen, das andere die Tausender.
+        decimal, thousands = ("," , ".") if raw.rfind(",") > raw.rfind(".") else (".", ",")
+        raw = raw.replace(thousands, "").replace(decimal, ".")
+    elif "," in raw:
+        raw = raw.replace(",", ".") if raw.count(",") == 1 else raw.replace(",", "")
+    elif raw.count(".") > 1 or (raw.count(".") == 1 and len(raw.rsplit(".", 1)[1]) == 3):
+        raw = raw.replace(".", "")
+    try:
+        return Decimal(raw).quantize(Decimal("0.01"))
+    except InvalidOperation:
+        raise FinanceError(422, "Der Betrag ist nicht lesbar. Bitte eine Zahl eintragen, z. B. 1.200,00.")
+
+
+def upsert_review_entry(
+    session: Session, *, contract: Contract, actor: RegisterActor, fact_key: str, amount_text: str, basis: str,
+    vat_rate: Optional[Decimal], currency: Optional[str], valid_from: Optional[date],
+) -> ContractFinanceEntry:
+    """Von Hand in der Prüfung eingetragenen Betrag als Finanzeintrag führen – mit der gewählten Basis (netto/brutto).
+
+    Damit rechnen Netto/Brutto, MwSt.-Betrag, Jahreskosten und alle Auswertungen aus einer Quelle. Der Steuersatz wird nie
+    geraten: fehlt er (oder der Beginn), bleibt der Eintrag aus und die Person sieht, was zuerst zu klären ist.
+    """
+    interval, label = REVIEW_COST_FACTS[fact_key]
+    if basis not in AMOUNT_BASIS_ALLOWED:
+        raise FinanceError(422, "Bitte angeben, ob der Betrag netto oder brutto ist.")
+    if vat_rate is None:
+        raise FinanceError(422, "Der MwSt.-Satz ist noch nicht geklärt. Bitte zuerst den MwSt.-Satz prüfen, dann den Betrag eintragen.")
+    if valid_from is None:
+        raise FinanceError(422, "Der Vertragsbeginn fehlt. Bitte zuerst den Vertragsbeginn erfassen, dann den Betrag eintragen.")
+    amount = parse_amount(amount_text)
+    source_key = f"review:{interval}"
+    entries = _entries(session, contract.id)
+    mine = next((row for row in entries if row.source_key == source_key and row.origin == "manual"), None)
+    others = [row for row in entries if row is not mine and row.direction == "expense" and row.valid_to is None]
+    if others:
+        raise FinanceError(409, "Für diesen Vertrag sind bereits Finanzeinträge gepflegt. Bitte den Betrag unter Finanzen → Finanzeinträge ändern, damit nichts doppelt zählt.")
+    values = {"label": label, "amount": amount, "amount_basis": basis, "vat_rate": vat_rate, "interval": interval,
+              "valid_from": valid_from, "currency": currency or "EUR"}
+    if mine is None:
+        return create_entry(session, contract=contract, actor=actor, values=values, origin="manual", source_key=source_key)
+    update_entry(session, contract=contract, actor=actor, entry_id=mine.id, values=values)
+    return mine

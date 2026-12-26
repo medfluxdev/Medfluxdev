@@ -52,6 +52,11 @@ const SAVED: ContractLifecycleDecision = {
   note: "Neues Angebot", actor_display_name: "Ahmad", created_at: "2026-08-15T10:00:00Z", updated_at: null,
 };
 
+async function pick(user: ReturnType<typeof userEvent.setup>, label: string, option: string) {
+  await user.click(screen.getByRole("button", { name: new RegExp(`^${label}:`) }));
+  await user.click(await screen.findByRole("option", { name: option }));
+}
+
 describe("Entscheidung", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -99,7 +104,7 @@ describe("Entscheidung", () => {
     expect(terminate).toHaveAttribute("aria-pressed", "false");
     await user.click(terminate);
     expect(terminate).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByLabelText("Wirksam am")).toHaveValue("2026-12-31");
+    expect(screen.getByLabelText("Wirksam am")).toHaveValue("31.12.2026");
     await user.click(terminate);
     expect(screen.queryByLabelText("Wirksam am")).not.toBeInTheDocument();
     await user.click(within(group).getByRole("button", { name: "Beobachten" }));
@@ -150,7 +155,7 @@ describe("Entscheidung mit Erinnerung", () => {
     expect(screen.getByLabelText("Erinnerung anlegen")).toBeChecked();
     expect(screen.getByLabelText("Termin")).toHaveValue("Entscheidung erneut prüfen");
     await user.clear(screen.getByLabelText("Fällig am"));
-    await user.type(screen.getByLabelText("Fällig am"), "2027-02-01");
+    await user.type(screen.getByLabelText("Fällig am"), "01.02.2027");
     await user.click(screen.getByRole("button", { name: "Entscheidung speichern" }));
     await waitFor(() => expect(api.createContractLifecycleDecision).toHaveBeenCalledWith("test-klinik", "c-1", expect.objectContaining({
       reminder: expect.objectContaining({ title: "Entscheidung erneut prüfen", due_date: "2027-02-01", kind: "pruefung" }),
@@ -203,7 +208,7 @@ describe("Bisherige Entscheidungen ändern und löschen", () => {
     await user.selectOptions(within(form).getByLabelText("Entscheidung"), "renegotiate");
     expect(within(form).getByLabelText("Termin")).toHaveValue("Neu verhandeln");
     await user.clear(within(form).getByLabelText("Fällig am"));
-    await user.type(within(form).getByLabelText("Fällig am"), "2026-09-15");
+    await user.type(within(form).getByLabelText("Fällig am"), "15.09.2026");
     await user.click(within(form).getByRole("button", { name: "Änderung speichern" }));
     await waitFor(() => expect(api.updateContractLifecycleDecision).toHaveBeenCalledWith("test-klinik", "c-1", "l-1", expect.objectContaining({
       decision: "renegotiate", reminder: expect.objectContaining({ title: "Neu verhandeln", due_date: "2026-09-15" }),
@@ -240,7 +245,7 @@ describe("Kündigungsentscheidungen", () => {
     const row = (await screen.findByRole("rowheader", { name: /000001/ })).closest("tr")!;
     expect(within(row).getByText("offen")).toBeInTheDocument();
     expect(screen.getByText("1 Vertrag · 1 ohne erfasste Entscheidung")).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText("Zeitraum"), "365");
+    await pick(user, "Zeitraum", "nächste 365 Tage");
     await waitFor(() => expect(api.listRenewals).toHaveBeenLastCalledWith("test-klinik", 365));
   });
 });

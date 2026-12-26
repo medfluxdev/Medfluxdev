@@ -1,5 +1,7 @@
 "use client";
 
+import type { FieldReviewDto } from "@/lib/contract-detail-types";
+import { proposalOpenInReview } from "@/lib/field-review";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import Button from "@/components/ui/Button";
@@ -100,8 +102,8 @@ export function parsePages(text: string): number[] | null {
 }
 
 /** Entscheidbare Vorschläge, die noch offen sind (neu, abweichend, nicht mehr gefunden). */
-export function openProposals(rows: Proposal[]): Proposal[] {
-  return rows.filter((row) => row.decision === "pending" && row.kind !== "unchanged");
+export function openProposals(rows: Proposal[], review?: FieldReviewDto | null): Proposal[] {
+  return rows.filter((row) => row.decision === "pending" && row.kind !== "unchanged" && proposalOpenInReview(row, review));
 }
 
 /** Unveränderte, nicht geschützte Angaben mit Sicherheit ≥ 0,95 (Sammelbestätigung). */
@@ -155,25 +157,33 @@ export function useReextraction(contractId: string, orgSlug: string) {
   return { state, reload, error };
 }
 
-/** Hinweis im Kopf der Vertragsakte: läuft gerade / Ergebnis liegt vor. */
-export function ReextractionBanner({ state, onOpen }: { state: ReextractionState | null; onOpen: () => void }) {
+/**
+ * Chip in der Prüfzeile des Vertragskopfs (statt einer Meldung über den Reitern): Analyse läuft / Ergebnis liegt vor.
+ * Ein Klick öffnet die KI-Analyse; mit offenen Vorschlägen direkt dorthin, wo sie entschieden werden.
+ */
+export function ReextractionChip({ state, onOpen, review = null }: { state: ReextractionState | null; onOpen: () => void; review?: FieldReviewDto | null }) {
   const run = state?.run;
   if (!run) return null;
+  const sparkle = <svg className="tag-chip-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /></svg>;
   if (run.status === "queued" || run.status === "running") {
-    return <InlineAlert tone="info" role="status" action={<Button size="sm" onClick={onOpen}>Anzeigen</Button>}>
-      {run.status === "queued" ? `Analyse #${run.number} wartet auf die lokale KI.` : `Analyse #${run.number} läuft. Sie können weiterarbeiten.`}
-    </InlineAlert>;
+    return <button type="button" className="tag-chip tag-chip--ai" onClick={onOpen} title={run.status === "queued" ? "Die Analyse wartet auf die lokale KI – Sie können weiterarbeiten." : "Die Analyse läuft – Sie können weiterarbeiten."}>
+      {sparkle}{run.status === "queued" ? `Analyse #${run.number} wartet` : `Analyse #${run.number} läuft`}
+    </button>;
   }
   if (run.status === "ready" && !run.stale) {
-    const open = openProposals(state?.rows ?? []).length;
-    return <InlineAlert tone="info" role="status" action={<Button size="sm" onClick={onOpen}>{open ? "Prüfen" : "Ansehen"}</Button>}>
-      {open ? `Analyse #${run.number} fertig: ${plural(open, "Vorschlag", "Vorschläge")} zum Prüfen.` : `Analyse #${run.number} fertig: keine neuen Vorschläge.`}
-    </InlineAlert>;
+    const open = openProposals(state?.rows ?? [], review).length;
+    // Fertig ohne offene Vorschläge: nichts zu tun, also kein Chip im Kopf (der Verlauf steht in der KI-Analyse).
+    if (!open) return null;
+    return <button type="button" className="tag-chip tag-chip--ai" onClick={onOpen} title={`Analyse #${run.number} ist fertig – ${plural(open, "Vorschlag", "Vorschläge")} zum Prüfen.`}>
+      {sparkle}{`Analyse #${run.number} · ${plural(open, "Vorschlag", "Vorschläge")}`}
+    </button>;
   }
   return null;
 }
 
 interface PanelProps {
+  /** Prüfdaten: offen ist nur, was die Prüfung noch zur Entscheidung zeigt. */
+  review?: FieldReviewDto | null;
   contractId: string;
   orgSlug: string;
   state: ReextractionState | null;
@@ -197,7 +207,7 @@ interface PanelProps {
 }
 
 /** Karte „Erneut aus dem Dokument erfassen“ (Dokumente → Dokument): Auswahl → läuft → Ergebnis. */
-export default function ReextractionPanel({ contractId, orgSlug, state: given, reload, onApplied, onShowPage, onEditManually, onMarkInDocument, onReviewProposals, onReviewEvidence, loadError = null, documents = [] }: PanelProps) {
+export default function ReextractionPanel({ review = null, contractId, orgSlug, state: given, reload, onApplied, onShowPage, onEditManually, onMarkInDocument, onReviewProposals, onReviewEvidence, loadError = null, documents = [] }: PanelProps) {
   const state = useMemo(() => (given ? withDefaults(given) : null), [given]);
   const toast = useToast();
   const router = useRouter();
@@ -255,7 +265,7 @@ export default function ReextractionPanel({ contractId, orgSlug, state: given, r
 
   const active = run?.status === "queued" || run?.status === "running";
   const ready = run?.status === "ready";
-  const open = openProposals(rows);
+  const open = openProposals(rows, review);
   const safe = safeUnchanged(rows);
   const accepted = run?.summary.accepted ?? 0;
   const last = state.history.find((item) => item.mode !== "rollback") ?? null;
@@ -278,7 +288,7 @@ export default function ReextractionPanel({ contractId, orgSlug, state: given, r
     : last ? <Signal tone="neutral" size="sm">{`Letzte Analyse #${last.number}${last.date ? ` · ${dateDe(last.date)}` : ""}`}</Signal> : null;
 
   return <>
-    {ready && run ? <CollapsibleSection id="rg-reextraction-result" title={`Ergebnis der Analyse #${run.number}`} description={resultDescription} tone="ai" icon={TILE} actions={resultActions} defaultCollapsed={false} forceOpen className="ra ra-resultcard">
+    {ready && run ? <CollapsibleSection id="rg-reextraction-result" title={`Ergebnis der Analyse #${run.number}`} description={resultDescription} tone="ai" icon={TILE} actions={resultActions} defaultCollapsed={false} className="ra ra-resultcard">
       <div className="ra-body">
         <ResultView
           run={run}
@@ -309,7 +319,7 @@ export default function ReextractionPanel({ contractId, orgSlug, state: given, r
     tone="ai"
     icon={TILE}
     actions={headerActions}
-    forceOpen
+    defaultCollapsed={false}
     className="ra"
   >
     <div className="ra-body">
@@ -580,14 +590,19 @@ function ResultView({ run, rows, busy, canReview, safeCount, onConfirmSafe, onSh
       <div className="ra-sec"><span>Vorschläge</span><span className="ra-sec-line" /><span className="ra-sec-note">Übernehmen geht einzeln oder über „Vorschläge prüfen“ Feld für Feld</span></div>
       <table className="ra-table">
         <colgroup><col className="ra-col-field" /><col /><col /><col className="ra-col-conf" /><col className="ra-col-act" /></colgroup>
-        <thead><tr><th scope="col">Feld</th><th scope="col">Bisher</th><th scope="col">Neu erkannt</th><th scope="col">Sicherheit</th><th scope="col"><span className="visually-hidden">Aktionen</span></th></tr></thead>
+        <thead><tr><th scope="col">Feld</th><th scope="col">Gespeichert</th><th scope="col">Neu erkannt</th><th scope="col">Sicherheit</th><th scope="col"><span className="visually-hidden">Aktionen</span></th></tr></thead>
         <tbody>{listed.map((row) => {
           const diff = row.kind === "deviating" && row.current && row.proposed ? wordDiff(row.current, row.proposed) : null;
           const page = row.evidence.find((item) => item.page != null)?.page ?? null;
           const decided = row.decision !== "pending" ? DECISION[row.decision] : null;
           return <tr key={row.key}>
             <th scope="row"><span className="ra-field"><SectionChip section={analysisSection(row.section)} /><span>{row.label}</span></span></th>
-            <td className="ra-value">{row.current ? (row.kind === "deviating" ? <span className="ra-old">{row.current}</span> : row.current) : <span className="cw-muted">–</span>}</td>
+            <td className="ra-value">{row.decision === "manual" ? <span className="cw-muted">Selbst erfasst – siehe Vertragsdaten</span>
+              : row.decision === "accepted" ? <>
+                <strong>{row.stored ?? row.proposed ?? "–"}</strong>
+                {row.current !== (row.stored ?? row.proposed) ? <span className="ra-was">vorher: {row.current ?? "–"}</span> : null}
+              </>
+                : row.current ? (row.kind === "deviating" && row.decision === "pending" ? <span className="ra-old">{row.current}</span> : row.current) : <span className="cw-muted">–</span>}</td>
             <td className="ra-value">{row.kind === "missing" ? <span className="ra-gone">nicht mehr gefunden</span> : diff ? <Diff tokens={diff.b} /> : row.proposed}</td>
             <td>{row.confidence != null ? <Signal tone={confidenceTone(row.confidence)} size="sm">{`${Math.round(row.confidence * 100)} %`}</Signal> : <span className="cw-muted">–</span>}</td>
             <td className="ra-actions">{decided ? <Signal tone={decided.tone} size="sm">{decided.label}</Signal> : <>

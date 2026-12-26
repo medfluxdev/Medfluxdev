@@ -572,6 +572,28 @@ export interface FieldFindingDto {
   decided_by: string | null;
   contact: boolean;
   consequential: boolean;
+  /** Partnerfeld (email/phone), wenn der Fund in die Lieferantendaten gehört. */
+  partner_field?: "email" | "phone" | null;
+  /** Bereits bei den Lieferantendaten ergänzt (Entscheidung „linked“ ohne Feld). */
+  target_partner?: { id: string; name: string | null; field: string; label: string } | null;
+  /** Wahrscheinlichste Angaben (Vorschläge, nie automatisch zugeordnet). */
+  suggestions?: { fact_key: string; label: string; card_label: string; current: string | null; present: boolean }[];
+}
+
+/** Offener Analyse-Vorschlag ohne eigene Prüf-Angabe (z. B. Service-E-Mail, Kundennummer): Schritt der Stufe Optional. */
+export interface AnalysisItemDto {
+  key: string;
+  label: string;
+  section: string;
+  kind: "new" | "deviating";
+  current: string | null;
+  proposed: string | null;
+  confidence: number | null;
+  page: number | null;
+  quote: string | null;
+  run_id: string;
+  run_number: number;
+  register_keys: string[];
 }
 
 export interface FieldStageDto {
@@ -593,6 +615,8 @@ export interface FieldReviewDto {
   fields: FieldReviewFieldDto[];
   findings: FieldFindingDto[];
   findings_open: number;
+  analysis_items?: AnalysisItemDto[];
+  analysis_open?: number;
   findings_consequential: number;
   exclusion_reasons: { key: string; label: string }[];
 }

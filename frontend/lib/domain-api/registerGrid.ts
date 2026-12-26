@@ -316,7 +316,14 @@ export interface NotEvaluableItem {
   reason: string;
 }
 
-export function listRenewals(organizationSlug: string, days = 120) {
+export interface ReviewQueueItem { contract_id: string; register_number: string | null; short_description: string | null; required_open: number }
+
+/** Verträge mit offenen Pflichtangaben der Prüfung, gleiche Zahlen wie im Vertragskopf. `total` = alle gefundenen, `complete` = alle infrage kommenden Verträge wurden untersucht. */
+export function getReviewQueue(organizationSlug: string, limit = 5) {
+  return apiGet<{ items: ReviewQueueItem[]; total: number; complete: boolean }>(`/api/register/review-queue?${org(organizationSlug)}&limit=${limit}`);
+}
+
+export function listRenewals(organizationSlug: string, days = 0) {
   return apiGet<{ as_of: string; days: number; items: RenewalListItem[]; not_evaluable?: NotEvaluableItem[] }>(`/api/register/renewals?${org(organizationSlug)}&days=${days}`);
 }
 

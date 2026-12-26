@@ -26,7 +26,9 @@ from app.api.routes.contracts import (
     _scope_denies,
     actor_org_mismatch,
 )
+from app.finance.service import REVIEW_COST_FACTS
 from app.auth.context import reviewer_name
+from app.auth.permissions import require
 from app.contracts.detail.models import ContractDetailResponse
 from app.contracts.detail.service import DetailError
 from app.contracts.review.events import add_event
@@ -51,6 +53,8 @@ class FieldDecisionRequest(BaseModel):
     candidate_key: Optional[str] = None
     value: Optional[str] = None
     note: Optional[str] = None
+    #: Bei einem von Hand eingetragenen Betrag (Jahres-/Monatskosten): ist er netto oder brutto? Der Betrag wird mit dieser Basis als Finanzeintrag geführt.
+    amount_basis: Optional[str] = None
     #: Die Wertänderung wurde dem Nutzer ausdrücklich gezeigt und bestätigt (nötig, wenn ein anderer Kandidat gilt).
     confirm_change: bool = False
     #: Stand des Felds beim Laden (`version`); weicht er ab, antwortet der Server mit 409.
@@ -70,10 +74,41 @@ class FieldEvidenceRequest(BaseModel):
 
 class FindingRequest(BaseModel):
     finding_key: str
-    decision: str  # link | note | dismiss | restore
+    decision: str  # link | note | dismiss | restore | partner
     target_fact_key: Optional[str] = None
     note: Optional[str] = None
     reviewer_display_name: Optional[str] = None
+
+
+def _book_amount(request: Request, organization_slug: str, session, contract, data: dict, payload: FieldDecisionRequest) -> None:
+    """Von Hand eingetragenen Betrag mit der gewählten Basis (netto/brutto) als Finanzeintrag führen."""
+    from app.api.routes.contract_register import _register_actor
+    from app.core.clock import today_local
+    from app.deadlines.system import sync_system_deadlines
+    from app.finance.service import FinanceError, parse_amount, upsert_review_entry
+
+    actor = _register_actor(request, organization_slug)
+    require(actor, "finance.edit", "Keine Berechtigung, Finanzdaten zu pflegen.")
+    fields = {item["fact_key"]: item for item in (data.get("field_review") or {}).get("fields") or []}
+
+    def current(key: str) -> Optional[str]:
+        item = fields.get(key) or {}
+        return item.get("current") if item.get("present") else None
+
+    try:
+        rate = parse_amount(current("costs.vat_rate")) if current("costs.vat_rate") else None
+    except FinanceError:
+        rate = None
+    code = (current("costs.currency") or "").strip().upper()
+    currency = "EUR" if code in ("EUR", "EURO", "€") else code if len(code) == 3 and code.isalpha() else None
+    try:
+        upsert_review_entry(
+            session, contract=contract, actor=actor, fact_key=payload.fact_key, amount_text=payload.value or "",
+            basis=payload.amount_basis or "", vat_rate=rate, currency=currency, valid_from=contract.term_start_date,
+        )
+    except FinanceError as exc:
+        raise ReviewError(exc.detail_de)
+    sync_system_deadlines(session, contract, today_local())
 
 
 def _open(request: Request, organization_slug: str, contract_id: str):
@@ -134,7 +169,7 @@ def decide_field(request: Request, organization_slug: str, contract_id: str, pay
     session, org, cid = _open(request, organization_slug, contract_id)
     try:
         try:
-            _lock(session, org, cid)
+            contract = _lock(session, org, cid)
             account_id, name = _actor(request, payload.reviewer_display_name)
             data = _fresh(session, org, cid)
             field = _field(data, payload.fact_key)
@@ -152,6 +187,8 @@ def decide_field(request: Request, organization_slug: str, contract_id: str, pay
                     # Eigener Wert von Hand: darf freier Text sein, auch wenn er nicht als Dauer/Datum lesbar ist.
                     allow_unreadable=payload.decision == "manual",
                 )
+            if payload.decision == "manual" and payload.fact_key in REVIEW_COST_FACTS and payload.amount_basis:
+                _book_amount(request, organization_slug, session, contract, data, payload)
             # Offene Analyse-Vorschläge zu dieser Angabe sind mit der Entscheidung erledigt (sonst bleibt sie „geändert“).
             if plan.fact_action:
                 from types import SimpleNamespace
@@ -234,9 +271,22 @@ def field_finding(request: Request, organization_slug: str, contract_id: str, pa
             finding = next((item for item in review.get("findings") or [] if item["finding_key"] == payload.finding_key), None)
             if finding is None:
                 raise ReviewError("Diese Information gibt es in diesem Vertrag nicht.")
-            kind, extra, note = plan_finding(finding, review.get("fields") or [], payload.decision, payload.target_fact_key, payload.note)
-            # „Vermerken“ legt keine Notiz an: Der Vermerk steht im Prüfereignis und im Verlauf des Vertrags.
+            kind, extra, note = plan_finding(finding, review.get("fields") or [], payload.decision, payload.target_fact_key, payload.note, data.get("partner"))
+            # „Als Notiz speichern“ legt eine echte Notiz am Vertrag an (Reiter Notizen, mit Seite und Wortlaut);
+            # das Prüfereignis hält fest, dass die Information so erledigt wurde.
             if kind == "finding_note":
+                from app.api.routes.contract_register import _register_actor
+                from app.register.service import RegisterError, add_remark
+
+                register_actor = _register_actor(request, organization_slug)
+                require(register_actor, "remark.add", "Keine Berechtigung, Notizen zu schreiben.")
+                text = finding_note_text(finding)
+                if note:
+                    text = text + "\n\n" + note.strip()
+                try:
+                    add_remark(session, contract=contract, actor=register_actor, body=text)
+                except RegisterError as exc:
+                    raise ReviewError(exc.detail_de)
                 extra = {**extra, "text": finding_note_text(finding)}
             add_event(
                 session, organization_id=org.id, contract_id=cid, kind=kind, fact_key=payload.finding_key,

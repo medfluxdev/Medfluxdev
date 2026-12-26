@@ -51,7 +51,7 @@ export default function FieldDecision({
   onShowEvidence?: (evidence: FieldEvidenceDto) => void;
   onShowPage?: (page: number | null, quote: string | null) => void;
   /** Wert aus einer erneuten Analyse: dort übernehmen. */
-  onOpenAnalysis?: () => void;
+  onOpenAnalysis?: (proposalId?: string | null) => void;
   headingRef?: RefObject<HTMLHeadingElement>;
   level?: 2 | 3;
   /** Unter einer Zeile mit gleichem Titel (Aufklappen in der Übersicht): ohne eigene Überschrift. */
@@ -382,7 +382,7 @@ function CandidateCard({
   onPick: () => void;
   onShowEvidence?: (evidence: FieldEvidenceDto) => void;
   onShowPage?: (page: number | null, quote: string | null) => void;
-  onOpenAnalysis?: () => void;
+  onOpenAnalysis?: (proposalId?: string | null) => void;
   onExclude: (entry: FieldEvidenceDto) => void;
   onPrimary: (entry: FieldEvidenceDto) => void;
   onRestore: (entry: FieldEvidenceDto) => void;
@@ -434,6 +434,6 @@ function CandidateCard({
         {entry.quote ? <blockquote className="fd-quote">„{entry.quote}“</blockquote> : null}
       </li>)}
     </ul> : null}
-    {candidate.proposal_id ? <p className="fd-analysis">Dieser Wert kommt aus Analyse #{candidate.run_number}. {onOpenAnalysis ? <button type="button" className="rg-link" onClick={onOpenAnalysis}>Dort übernehmen</button> : "Übernehmen können Sie ihn in der KI-Analyse."}</p> : null}
+    {candidate.proposal_id ? <p className="fd-analysis">Dieser Wert kommt aus Analyse #{candidate.run_number}. {onOpenAnalysis ? <button type="button" className="rg-link" onClick={() => onOpenAnalysis(candidate.proposal_id)}>Dort übernehmen</button> : "Übernehmen können Sie ihn in der KI-Analyse."}</p> : null}
   </div>;
 }

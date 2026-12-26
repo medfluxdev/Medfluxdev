@@ -1,5 +1,6 @@
 "use client";
 
+import DateInput from "@/components/ui/DateInput";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -427,13 +428,13 @@ export default function ContractDecisionCard({ contractId, orgSlug, onReminderCr
       </div> : null}
       {current && changing && form ? <p className="cw-muted">Beim Speichern wird „{currentLabel}“ storniert{currentDue ? " und die Erinnerung entfernt" : ""}; sie bleibt in der Entscheidungshistorie.</p> : null}
       {form ? <form className="dec-form" aria-label={`Entscheidung: ${DECISIONS.find((item) => item.key === form.decision)?.label}`} onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <div className="dec-field"><label htmlFor="dec-effective">Wirksam am</label><input ref={effectiveRef} id="dec-effective" className="num" type="date" value={form.effective} onChange={(event) => setForm((current) => current && ({ ...current, effective: event.target.value }))} /></div>
+        <div className="dec-field"><label htmlFor="dec-effective">Wirksam am</label><DateInput ref={effectiveRef} id="dec-effective" className="num" value={form.effective} onChange={(event) => setForm((current) => current && ({ ...current, effective: event.target.value }))} /></div>
         <div className="dec-field dec-full"><label htmlFor="dec-note">Notiz</label><textarea id="dec-note" rows={3} maxLength={2000} placeholder="Begründung, Ansprechpartner, nächste Schritte …" value={form.note} onChange={(event) => setForm((current) => current && ({ ...current, note: event.target.value }))} /></div>
         <div className="dec-full dec-remind">
           <label className="rg-check"><input type="checkbox" checked={form.remind} onChange={(event) => setForm((current) => current && ({ ...current, remind: event.target.checked }))} />Erinnerung anlegen</label>
           {form.remind ? <div className="dec-remind-fields">
             <div className="dec-field"><label htmlFor="dec-remind-title">Termin</label><input id="dec-remind-title" type="text" maxLength={200} value={form.remindTitle} onChange={(event) => setForm((current) => current && ({ ...current, remindTitle: event.target.value }))} /></div>
-            <div className="dec-field"><label htmlFor="dec-remind-due">Fällig am</label><input id="dec-remind-due" className="num" type="date" required value={form.remindDue} onChange={(event) => setForm((current) => current && ({ ...current, remindDue: event.target.value }))} /></div>
+            <div className="dec-field"><label htmlFor="dec-remind-due">Fällig am</label><DateInput id="dec-remind-due" className="num" required value={form.remindDue} onChange={(event) => setForm((current) => current && ({ ...current, remindDue: event.target.value }))} /></div>
             <p className="cw-muted dec-full">Erscheint unter „Termine & Aufgaben“; Sie werden am Fälligkeitstag erinnert (Glocke und E-Mail).</p>
           </div> : null}
         </div>
@@ -472,13 +473,13 @@ export default function ContractDecisionCard({ contractId, orgSlug, onReminderCr
               <form className="dec-form" aria-label={`Entscheidung vom ${date} bearbeiten`} onSubmit={(event) => { event.preventDefault(); void saveEdit(); }}>
                 <div className="dec-field"><label htmlFor={`dec-edit-kind-${item.id}`}>Entscheidung</label><select id={`dec-edit-kind-${item.id}`} value={editing.decision} onChange={(event) => changeEditDecision(event.target.value as ContractLifecycleDecisionKind)}>{DECISIONS.map((entry) => <option key={entry.key} value={entry.key}>{entry.label}</option>)}</select></div>
                 <div className="dec-field"><label htmlFor={`dec-edit-status-${item.id}`}>Stand</label><select id={`dec-edit-status-${item.id}`} value={editing.status} onChange={(event) => setEditing((current) => current && ({ ...current, status: event.target.value as ContractLifecycleStatus }))}>{(Object.keys(STATUS_WORD) as ContractLifecycleStatus[]).map((key) => <option key={key} value={key}>{STATUS_WORD[key]}</option>)}</select></div>
-                <div className="dec-field"><label htmlFor={`dec-edit-effective-${item.id}`}>Wirksam am</label><input id={`dec-edit-effective-${item.id}`} className="num" type="date" value={editing.effective} onChange={(event) => setEditing((current) => current && ({ ...current, effective: event.target.value }))} /></div>
+                <div className="dec-field"><label htmlFor={`dec-edit-effective-${item.id}`}>Wirksam am</label><DateInput id={`dec-edit-effective-${item.id}`} className="num" value={editing.effective} onChange={(event) => setEditing((current) => current && ({ ...current, effective: event.target.value }))} /></div>
                 <div className="dec-field dec-full"><label htmlFor={`dec-edit-note-${item.id}`}>Notiz</label><textarea id={`dec-edit-note-${item.id}`} rows={2} maxLength={2000} value={editing.note} onChange={(event) => setEditing((current) => current && ({ ...current, note: event.target.value }))} /></div>
                 <div className="dec-full dec-remind">
                   <label className="rg-check"><input type="checkbox" checked={editing.remind} onChange={(event) => setEditing((current) => current && ({ ...current, remind: event.target.checked }))} />{editing.hasOpenReminder ? "Erinnerung" : "Erinnerung anlegen"}</label>
                   {editing.remind ? <div className="dec-remind-fields">
                     <div className="dec-field"><label htmlFor={`dec-edit-remind-title-${item.id}`}>Termin</label><input id={`dec-edit-remind-title-${item.id}`} type="text" maxLength={200} value={editing.remindTitle} onChange={(event) => setEditing((current) => current && ({ ...current, remindTitle: event.target.value }))} /></div>
-                    <div className="dec-field"><label htmlFor={`dec-edit-remind-due-${item.id}`}>Fällig am</label><input id={`dec-edit-remind-due-${item.id}`} className="num" type="date" required value={editing.remindDue} onChange={(event) => setEditing((current) => current && ({ ...current, remindDue: event.target.value }))} /></div>
+                    <div className="dec-field"><label htmlFor={`dec-edit-remind-due-${item.id}`}>Fällig am</label><DateInput id={`dec-edit-remind-due-${item.id}`} className="num" required value={editing.remindDue} onChange={(event) => setEditing((current) => current && ({ ...current, remindDue: event.target.value }))} /></div>
                   </div> : <p className="cw-muted">{editing.hasOpenReminder ? "Die Erinnerung wird beim Speichern entfernt." : item.reminder?.status === "done" ? `Erinnerung „${item.reminder.title}“ ist erledigt.` : "Keine Erinnerung zu dieser Entscheidung."}</p>}
                 </div>
                 <div className="rg-actions dec-full"><button type="button" className="btn btn-ghost" onClick={() => setEditing(null)}>Abbrechen</button><button type="submit" className="btn btn-primary" disabled={busy}>Änderung speichern</button></div>

@@ -141,8 +141,9 @@ def _http(exc: RegisterError) -> HTTPException:
 
 def _register_payload(session, contract: Contract, actor: RegisterActor) -> dict:
     data = build_register(session, contract, actor)
-    if contract.partner_id is None and contract.supplier:
-        data["partner_suggestions"] = catalogs.similar_partners(session, actor.organization_id, contract.supplier, limit=3)
+    supplier_text = data.get("supplier_text") or contract.supplier
+    if contract.partner_id is None and supplier_text:
+        data["partner_suggestions"] = catalogs.similar_partners(session, actor.organization_id, supplier_text, limit=3)
     else:
         data["partner_suggestions"] = []
     data["type_suggestion"] = None

@@ -335,7 +335,7 @@ export default function PdfViewer({ contractId, orgSlug, documentVersionId, acti
           page?: number | null;
         };
         if (cancelled) return;
-        if (body.status === "exact" && Array.isArray(body.bbox) && body.bbox.length === 4 && body.page === navTarget.page) {
+        if ((body.status === "exact" || body.status === "coarse") && Array.isArray(body.bbox) && body.bbox.length === 4 && body.page === navTarget.page) {
           setRefined({
             key,
             status: body.status,
@@ -364,7 +364,7 @@ export default function PdfViewer({ contractId, orgSlug, documentVersionId, acti
     if (!ctx) return;
     if (review || !navTarget || !dims || navTarget.document_version_id !== documentVersionId || navTarget.page !== pageNumber) return;
     const refinedKey = `${orgSlug}|${navTarget.document_version_id}|${navTarget.page}|${navTarget.label}`;
-    const useRefined = refined !== null && refined.key === refinedKey && refined.status === "exact" && refined.bbox !== null;
+    const useRefined = refined !== null && refined.key === refinedKey && (refined.status === "exact" || refined.status === "coarse") && refined.bbox !== null;
     const bbox = useRefined ? refined.bbox! : (navTarget.supports_exact_navigation ? navTarget.bbox : null);
     const bboxSpace = useRefined ? refined.bbox_space : navTarget.bbox_space;
     if (!bbox) return;
@@ -499,7 +499,15 @@ export default function PdfViewer({ contractId, orgSlug, documentVersionId, acti
             </div>;
             return <button key={marker.id} type="button" className={`pdf-marker${marker.active ? " is-active" : ""}`} style={{ left: Math.max(0, rect.x - 12), top: Math.max(0, rect.y - 12) }}
               aria-label={marker.number ? `Angabe ${marker.number}: ${marker.label}` : `Nachweis: ${marker.label}`} aria-pressed={marker.active} onClick={() => onMarker?.(marker.id)}>{marker.number || "•"}</button>;
-          }) : null}</div></div>
+          }) : null}
+          {review && pageBox && navTarget && refined && refined.bbox && navTarget.page === pageNumber && navTarget.document_version_id === documentVersionId
+            && refined.key === `${orgSlug}|${navTarget.document_version_id}|${navTarget.page}|${navTarget.label}`
+            && !markers.some((marker) => marker.active && marker.page === pageNumber) ? (() => {
+              // Prüfmodus: die per Zitat gefundene Stelle (z. B. aus einem Analyse-Vorschlag) wie ein aktueller Nachweis grün rahmen.
+              const rect = resolveEvidenceRect(refined.bbox, refined.bbox_space, BASE_SCALE * zoom, pageBox);
+              return rect && rect.width * rect.height < pageBox.width * pageBox.height * 0.5 ? <div className="pdf-frame is-current"
+                style={{ left: rect.x - 6, top: rect.y - 6, width: rect.width + 12, height: rect.height + 12 }} aria-hidden="true" /> : null;
+            })() : null}</div></div>
       </div>}
       {!review && navTarget && navTarget.document_version_id === documentVersionId && pageNumber === navTarget.page && navTarget.page != null && (
         <p className="pdf-nav-info" aria-live="polite">

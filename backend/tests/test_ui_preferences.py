@@ -35,12 +35,12 @@ def test_preferences_round_trip_and_validation():
     client = _client_for(is_developer=False)
     assert client.get("/api/profile/preferences").json() == {"preferences": None}
 
-    saved = client.put("/api/profile/preferences", json={"theme": "dark", "text_size": "large", "density": "compact", "sidebar_collapsed": True, "developer_mode": True})
+    saved = client.put("/api/profile/preferences", json={"theme": "dark", "text_size": "large", "density": "compact", "sidebar_collapsed": True, "developer_mode": True, "design_style": "classic"})
     assert saved.status_code == 200
     # Entwicklermodus nur fuer Entwicklerkonten
     assert saved.json()["preferences"]["developer_mode"] is False
     assert client.get("/api/profile/preferences").json()["preferences"] == {
-        "theme": "dark", "text_size": "large", "density": "compact", "sidebar_collapsed": True, "developer_mode": False, "list_text_size": "same",
+        "theme": "dark", "text_size": "large", "density": "compact", "sidebar_collapsed": True, "developer_mode": False, "list_text_size": "same", "design_style": "classic",
     }
 
     assert client.put("/api/profile/preferences", json={"theme": "pink"}).status_code == 422

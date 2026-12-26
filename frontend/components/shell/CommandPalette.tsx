@@ -58,6 +58,8 @@ export default function CommandPalette({ open, onClose, onShowShortcuts }: { ope
         { id: "act:new", section: "Aktionen" as const, label: "Vertrag anlegen", icon: "contracts" as const, run: go("/contracts/new") },
         { id: "act:import", section: "Aktionen" as const, label: "Dokumente importieren", icon: "import" as const, run: go("/import") },
       ] : []),
+      { id: "act:style-classic", section: "Aktionen", label: "Klassische Darstellung einschalten", icon: "settings", run: () => { updatePrefs({ designStyle: "classic" }); onClose(); } },
+      { id: "act:style-modern", section: "Aktionen", label: "Moderne Darstellung einschalten", icon: "settings", run: () => { updatePrefs({ designStyle: "modern" }); onClose(); } },
       { id: "act:theme-dark", section: "Aktionen", label: "Dunkles Design einschalten", icon: "settings", run: () => { updatePrefs({ theme: "dark" }); onClose(); } },
       { id: "act:theme-light", section: "Aktionen", label: "Helles Design einschalten", icon: "settings", run: () => { updatePrefs({ theme: "light" }); onClose(); } },
       { id: "act:shortcuts", section: "Aktionen", label: "Tastenkürzel anzeigen", hint: "?", icon: "settings", run: () => { onClose(); onShowShortcuts(); } },

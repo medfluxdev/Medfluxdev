@@ -551,6 +551,13 @@ def _apply_fact_action(
         {"fact_key": fact_key},
     )
     _review_into_register(request, organization_slug, session, cid, register_base, register_changes)
+    if fact_key == "identity.supplier" and action in ("confirmed", "corrected"):
+        # Der geprüfte Name des Vertragspartners gilt in den Vertragsdaten, solange noch kein Partner aus dem Stamm zugeordnet ist
+        # (die Zuordnung zum Stamm bleibt Handarbeit: Vorschlag oder „Neuer Partner“).
+        name = " ".join(str(corrected_value if action == "corrected" else system_value or "").split())
+        row = session.get(Contract, cid) if name else None
+        if row is not None and row.partner_id is None and row.supplier != name:
+            row.supplier = name[:255]
     if action in ("confirmed", "corrected"):
         sync_review_links(
             session,

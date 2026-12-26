@@ -32,6 +32,12 @@ export function stepTextSize(current: TextSize, direction: 1 | -1): TextSize {
   return TEXT_SIZES[Math.min(TEXT_SIZES.length - 1, Math.max(0, index + direction))].value;
 }
 export type Density = "comfortable" | "compact";
+/** Darstellungsart: „modern“ (farbig, mit Symbolen) oder „classic“ (nüchtern, Text statt Symbole). */
+export type DesignStyle = "modern" | "classic";
+export const DESIGN_STYLES: { value: DesignStyle; label: string }[] = [
+  { value: "modern", label: "Modern" },
+  { value: "classic", label: "Klassisch" },
+];
 
 export interface Preferences {
   theme: ThemePreference;
@@ -39,13 +45,14 @@ export interface Preferences {
   /** Eigene Größe für Listen und Tabellen („same“ = wie textSize). */
   listTextSize: ListTextSize;
   density: Density;
+  designStyle: DesignStyle;
   sidebarCollapsed: boolean;
   /** Nur fuer Entwicklerkonten: Kontext und API-Zeiten in einer Seitenleiste. */
   developerMode: boolean;
 }
 
 // Hell ist Standard; Dunkel und "Wie System" bleiben jederzeit waehlbar.
-export const DEFAULT_PREFERENCES: Preferences = { theme: "light", textSize: "normal", listTextSize: "same", density: "comfortable", sidebarCollapsed: false, developerMode: false };
+export const DEFAULT_PREFERENCES: Preferences = { theme: "light", textSize: "normal", listTextSize: "same", density: "comfortable", designStyle: "modern", sidebarCollapsed: false, developerMode: false };
 const STORAGE_KEY = "medflux.preferences";
 const EVENT = "medflux:preferences";
 
@@ -67,6 +74,8 @@ export function applyPreferences(prefs: Preferences) {
   else root.setAttribute("data-text-size", size);
   if (prefs.density === "comfortable") root.removeAttribute("data-density");
   else root.setAttribute("data-density", prefs.density);
+  if (prefs.designStyle === "classic") root.setAttribute("data-style", "classic");
+  else root.removeAttribute("data-style");
 }
 
 export function writePreferences(prefs: Preferences) {
@@ -103,16 +112,17 @@ interface ServerPreferences {
   text_size: TextSize;
   list_text_size?: ListTextSize;
   density: Density;
+  design_style?: DesignStyle;
   sidebar_collapsed: boolean;
   developer_mode: boolean;
 }
 
 function toServer(prefs: Preferences): ServerPreferences {
-  return { theme: prefs.theme, text_size: prefs.textSize, list_text_size: prefs.listTextSize, density: prefs.density, sidebar_collapsed: prefs.sidebarCollapsed, developer_mode: prefs.developerMode };
+  return { theme: prefs.theme, text_size: prefs.textSize, list_text_size: prefs.listTextSize, density: prefs.density, design_style: prefs.designStyle, sidebar_collapsed: prefs.sidebarCollapsed, developer_mode: prefs.developerMode };
 }
 
 function fromServer(value: ServerPreferences): Preferences {
-  return { theme: value.theme, textSize: value.text_size, listTextSize: value.list_text_size ?? "same", density: value.density, sidebarCollapsed: value.sidebar_collapsed, developerMode: value.developer_mode };
+  return { theme: value.theme, textSize: value.text_size, listTextSize: value.list_text_size ?? "same", density: value.density, designStyle: value.design_style ?? "modern", sidebarCollapsed: value.sidebar_collapsed, developerMode: value.developer_mode };
 }
 
 const SYNC_DELAY_MS = 600;
@@ -148,4 +158,4 @@ export function useServerPreferenceSync(accountId: string | null) {
 }
 
 // Vor dem ersten Zeichnen ausfuehren, damit kein falsches Design aufblitzt.
-export const PREFERENCES_BOOTSTRAP = `try{var p=JSON.parse(localStorage.getItem("${STORAGE_KEY}")||"{}");var r=document.documentElement;var t=p.theme||"light";if(t!=="system")r.setAttribute("data-theme",t);var s=p.textSize;if(p.listTextSize&&p.listTextSize!=="same"&&/^\\/(register|fristen|analysen|stammdaten|audit|admin|settings|postfach)(\\/|$)/.test(location.pathname))s=p.listTextSize;if(s&&s!=="normal")r.setAttribute("data-text-size",s);if(p.density==="compact")r.setAttribute("data-density","compact")}catch(e){}`;
+export const PREFERENCES_BOOTSTRAP = `try{var p=JSON.parse(localStorage.getItem("${STORAGE_KEY}")||"{}");var r=document.documentElement;var t=p.theme||"light";if(t!=="system")r.setAttribute("data-theme",t);var s=p.textSize;if(p.listTextSize&&p.listTextSize!=="same"&&/^\\/(register|fristen|analysen|stammdaten|audit|admin|settings|postfach)(\\/|$)/.test(location.pathname))s=p.listTextSize;if(s&&s!=="normal")r.setAttribute("data-text-size",s);if(p.density==="compact")r.setAttribute("data-density","compact");if(p.designStyle==="classic")r.setAttribute("data-style","classic")}catch(e){}`;

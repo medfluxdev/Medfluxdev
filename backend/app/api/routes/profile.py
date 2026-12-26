@@ -32,6 +32,8 @@ class UiPreferences(BaseModel):
     # Eigene Größe für Listen und Tabellen; "same" = wie die Textgröße.
     list_text_size: Literal["same", "xsmall", "small", "normal", "large", "xlarge"] = "same"
     density: Literal["comfortable", "compact"] = "comfortable"
+    # Darstellungsart: modern (farbig, mit Symbolen) oder classic (nüchtern, Text statt Symbolen).
+    design_style: Literal["modern", "classic"] = "modern"
     sidebar_collapsed: bool = False
     developer_mode: bool = False
 

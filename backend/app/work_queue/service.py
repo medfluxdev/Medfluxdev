@@ -136,7 +136,46 @@ def reconcile_work_items(
             wi.last_seen_at = now
     _collapse_sibling_duplicates(session, organization_id=organization_id,
                                  contract_id=contract_id, now=now)
+    collapse_review_duplicates(session, organization_id=organization_id, contract_id=contract_id, now=now)
     session.flush()
+
+
+def collapse_review_duplicates(session: Session, *, organization_id, contract_id, now: Optional[datetime] = None) -> int:
+    """Dieselbe Prüfung der Vertragsdaten steht nur einmal in der Aufgabenliste.
+
+    Die Sammel-Aufgabe „Manuelle Prüfung erforderlich“ (Warnung zur Datenqualität) fasst nur zusammen,
+    was andere Aufgaben desselben Vertrags (z. B. „Fehlende Kosten“, konkrete Prüfung) schon einzeln nennen.
+    Gibt es eine solche konkrete Aufgabe, wird die Sammel-Aufgabe inaktiv (nichts wird gelöscht).
+    """
+    from app.database.models import ContractWarning, WorkItem
+
+    now = now or _now_utc()
+    items = session.scalars(
+        select(WorkItem).where(
+            (WorkItem.organization_id == organization_id)
+            & (WorkItem.contract_id == contract_id)
+            & (WorkItem.active.is_(True))
+            & (WorkItem.status != WorkItemStatus.RESOLVED.value)
+            & (WorkItem.item_type.in_(("manual_review", "missing_cost")))
+            & (WorkItem.contract_equipment_id.is_(None))
+        )
+    ).all()
+    if len(items) < 2:
+        return 0
+    warning_ids = [wi.source_warning_id for wi in items if wi.source_warning_id is not None]
+    kinds = {
+        row.id: row.target_kind
+        for row in session.scalars(select(ContractWarning).where(ContractWarning.id.in_(warning_ids)))
+    } if warning_ids else {}
+    catch_all = [wi for wi in items if wi.item_type == "manual_review" and kinds.get(wi.source_warning_id) == "data_quality"]
+    concrete = [wi for wi in items if wi not in catch_all]
+    if not catch_all or not concrete:
+        return 0
+    for wi in catch_all:
+        wi.active = False
+        wi.last_seen_at = now
+    session.flush()
+    return len(catch_all)
 
 
 def _collapse_sibling_duplicates(

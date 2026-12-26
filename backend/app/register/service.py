@@ -554,6 +554,27 @@ def set_confidentiality(
     session.flush()
 
 
+def _reviewed_supplier(session: Session, contract: Contract) -> Optional[str]:
+    """Name des Vertragspartners, den die Prüfung bestätigt oder korrigiert hat (auch wenn er nie als Text am Vertrag gespeichert wurde)."""
+    from app.database.models.fact_review import FactReview
+
+    row = session.scalars(
+        select(FactReview)
+        .where(FactReview.contract_id == contract.id, FactReview.fact_key == "identity.supplier")
+        .order_by(FactReview.created_at.desc())
+        .limit(1)
+    ).first()
+    # Bestätigen ändert den Wert nie: dann gilt der Wert, der bestätigt wurde (`original_value`).
+    # Nur die letzte Aktion zählt: „verworfen“ oder „wieder geöffnet“ hebt eine frühere Bestätigung auf.
+    if row is None or row.action not in ("confirmed", "corrected"):
+        return None
+    value = row.new_effective_value or row.original_value
+    if isinstance(value, dict):
+        value = value.get("value")
+    text = " ".join(str(value or "").split())
+    return text or None
+
+
 def build_register(session: Session, contract: Contract, actor: RegisterActor, as_of: Optional[date] = None) -> dict:
     as_of = as_of or today_local()
     provenance = _provenance(session, contract.id)
@@ -582,7 +603,8 @@ def build_register(session: Session, contract: Contract, actor: RegisterActor, a
             "updated_at": row.updated_at.isoformat() if row and row.updated_at else None,
         }
     missing_for_valid = missing_required(values)
-    if contract.partner_id is None and not contract.supplier:
+    supplier_text = contract.supplier or _reviewed_supplier(session, contract)
+    if contract.partner_id is None and not supplier_text:
         missing_for_valid.append("partner_id")
     type_leads, type_escalation = type_reminder_defaults(session, contract)
     terms = compute_terms(term_inputs(contract, type_leads), as_of)
@@ -597,7 +619,7 @@ def build_register(session: Session, contract: Contract, actor: RegisterActor, a
                 contract.business_status, actor.role, actor.is_developer, status_before_storno(session, contract)
             )
         ],
-        "supplier_text": contract.supplier,
+        "supplier_text": supplier_text,
         "has_ai_analysis": contract.accepted_extraction_id is not None,
         "review_pending": review_pending(session, contract),
         "ended_on": contract.ended_on.isoformat() if contract.ended_on else None,

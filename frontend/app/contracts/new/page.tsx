@@ -1,5 +1,6 @@
 "use client";
 
+import DateInput from "@/components/ui/DateInput";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -154,8 +155,8 @@ export default function NewContractPage() {
         </div>
         <label>Kategorie<select value={form.contract_category_id} onChange={(event) => set("contract_category_id", event.target.value)}><option value="">Bitte auswählen</option>{visibleCategories.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select></label>
         <label>Vertragsart<select value={form.term_model} onChange={(event) => set("term_model", event.target.value)}><option value="">Bitte auswählen</option>{(Object.keys(TERM_MODEL_LABEL) as TermModel[]).map((value) => <option key={value} value={value}>{TERM_MODEL_LABEL[value]}</option>)}</select></label>
-        <label>Vertragsbeginn<input type="date" value={form.term_start_date} onChange={(event) => set("term_start_date", event.target.value)} /></label>
-        {needsEnd ? <label>Festes Vertragsende<input type="date" value={form.term_fixed_end_date} onChange={(event) => set("term_fixed_end_date", event.target.value)} /></label> : null}
+        <label>Vertragsbeginn<DateInput  value={form.term_start_date} onChange={(event) => set("term_start_date", event.target.value)} /></label>
+        {needsEnd ? <label>Festes Vertragsende<DateInput  value={form.term_fixed_end_date} onChange={(event) => set("term_fixed_end_date", event.target.value)} /></label> : null}
         {model === "terminable_min_term" ? <label>Mindestlaufzeit<span className="rg-period"><input type="number" min={0} aria-label="Mindestlaufzeit (Anzahl)" value={form.minimum_term_value} onChange={(event) => set("minimum_term_value", event.target.value)} /><select aria-label="Mindestlaufzeit (Einheit)" value={form.minimum_term_unit} onChange={(event) => set("minimum_term_unit", event.target.value)}>{units.map((unit) => <option key={unit} value={unit}>{DURATION_UNIT_LABEL[unit]}</option>)}</select></span></label> : null}
         {needsNotice ? <label>Kündigungsfrist<span className="rg-period"><input type="number" min={0} aria-label="Kündigungsfrist (Anzahl)" value={form.notice_period_value} onChange={(event) => set("notice_period_value", event.target.value)} /><select aria-label="Kündigungsfrist (Einheit)" value={form.notice_period_unit} onChange={(event) => set("notice_period_unit", event.target.value)}>{units.map((unit) => <option key={unit} value={unit}>{DURATION_UNIT_LABEL[unit]}</option>)}</select></span></label> : null}
         {needsNotice ? <label>Kündigung zum<select value={form.notice_to} onChange={(event) => set("notice_to", event.target.value)}><option value="">Bitte auswählen</option>{(Object.keys(NOTICE_TO_LABEL) as NoticeTo[]).map((value) => <option key={value} value={value}>{NOTICE_TO_LABEL[value]}</option>)}</select></label> : null}

@@ -1,5 +1,6 @@
 "use client";
 
+import DateInput from "@/components/ui/DateInput";
 import { useState } from "react";
 import Signal from "@/components/ui/Signal";
 import { useToast } from "@/components/ui/Toast";
@@ -85,7 +86,7 @@ export default function ConflictCard({ contractId, orgSlug, warnings, facts, evi
           {canDecide && conflict.fact_key && conflict.options.length ? (other === null
             ? <button type="button" className="rg-link" onClick={() => setOther("")}>Anderes Datum …</button>
             : <span className="conflict-other">
-              <label>Vertragsende<input type="date" value={other} onChange={(event) => setOther(event.target.value)} /></label>
+              <label>Vertragsende<DateInput  value={other} onChange={(event) => setOther(event.target.value)} /></label>
               <button type="button" className="btn btn-sm btn-primary" disabled={busy || !other} onClick={() => void decide(conflict.fact_key!, other, `eigenes Datum (${formatDate(other)})`)}>Speichern</button>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setOther(null)}>Abbrechen</button>
             </span>) : null}

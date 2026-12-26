@@ -1,5 +1,6 @@
 "use client";
 
+import FilterSelect from "@/components/ui/FilterSelect";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -267,13 +268,10 @@ export default function EntityManager<T, C>({ definition, section, organizationS
         <span className="visually-hidden">{definition.plural} durchsuchen</span>
         <input type="search" value={query} placeholder={`${definition.plural} durchsuchen`} onChange={(event) => setQuery(event.target.value)} />
       </label>
-      {context !== null ? (definition.filters ?? []).map((filter) => <label key={filter.key} className="md-filter">
-        <span className="visually-hidden">{filter.label}</span>
-        <select value={filters[filter.key] ?? ""} onChange={(event) => setFilters((current) => ({ ...current, [filter.key]: event.target.value }))}>
-          <option value="">{filter.allLabel}</option>
-          {filter.options(context).map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select>
-      </label>) : null}
+      {context !== null ? (definition.filters ?? []).map((filter) => <div key={filter.key} className="md-filter">
+        <FilterSelect bare label={filter.label} value={filters[filter.key] ?? ""} onChange={(value) => setFilters((current) => ({ ...current, [filter.key]: value }))}
+          options={[{ value: "", label: filter.allLabel }, ...filter.options(context).map((option) => ({ value: option.value, label: option.label }))]} />
+      </div>) : null}
       <label className="md-check">
         <input type="checkbox" checked={showInactive} onChange={(event) => setShowInactive(event.target.checked)} />
         <span>Deaktivierte anzeigen{inactiveCount ? ` (${inactiveCount})` : ""}</span>

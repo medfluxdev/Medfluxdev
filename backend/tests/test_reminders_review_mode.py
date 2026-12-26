@@ -99,12 +99,13 @@ def test_payment_timing_is_read_only_from_unambiguous_wording():
 
 
 _REVIEW_DATA = {
-    "identity": {"supplier": "Abiomed"},
+    "identity": {"supplier": "Abiomed", "contract_number": "K-1"},
     "costs": {"annual_recurring": {"amount": 1200}, "tax_breakdown": {"rate_percent": 19}},
     "evidence": [
         {"field_ref": "identity.supplier", "evidence_id": "e1", "page": 1, "snippet": "Abiomed"},
         {"field_ref": "costs.annual", "evidence_id": "e2", "page": 2, "snippet": "1.200 EUR jährlich"},
         {"field_ref": "costs.vat_rate", "evidence_id": "e3", "page": 2, "snippet": "19 %", "requires_review": True},
+        {"field_ref": "identity.contract_number", "evidence_id": "e4", "page": 1, "snippet": "Vertrag K-1"},
     ],
 }
 
@@ -125,15 +126,15 @@ def test_manual_mode_auto_accepts_nothing(monkeypatch):
 
 def test_auto_mode_accepts_only_noncritical_facts_with_clean_evidence(monkeypatch):
     states = _states(monkeypatch, "auto_noncritical")
-    assert states["costs.annual"]["state"] == "auto_accepted"
-    assert states["costs.annual"]["state_label_de"] == "Automatisch übernommen"
-    # Kritisch bleibt manuell, zu pruefender Beleg bleibt "Zu prüfen".
+    assert states["identity.contract_number"]["state"] == "auto_accepted"
+    assert states["identity.contract_number"]["state_label_de"] == "Automatisch übernommen"
+    # Kritisch bleibt manuell (auch die Jahreskosten als Pflichtangabe), zu pruefender Beleg bleibt "Zu prüfen".
+    assert states["costs.annual"]["state"] == "unreviewed"
     assert states["identity.supplier"]["state"] == "unreviewed"
     assert states["costs.vat_rate"]["state"] == "needs_review"
     summary = review_service.build_review_summary(list(states.values()))
-    # „Jährliche Kosten“ ist ein Rechenwert: er zählt nicht als Angabe, die eine Entscheidung braucht.
-    assert summary["relevant_count"] == 2 and summary["reviewed_count"] == 0
-    assert summary["critical_unreviewed_count"] == 2
+    assert summary["reviewed_count"] == 1  # nur die automatisch uebernommene Vertragsnummer
+    assert summary["critical_unreviewed_count"] == 3
 
 
 # --------------------------------------------------------------------------- Datenbank: Sync + API

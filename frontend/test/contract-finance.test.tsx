@@ -267,7 +267,7 @@ describe("Finanzdaten", () => {
     await user.type(within(form).getByLabelText("Bezeichnung *"), "Softwarepflege");
     await user.type(within(form).getByLabelText("Betrag *"), "1200");
     await user.selectOptions(within(form).getByLabelText("Intervall"), "annual");
-    await user.type(within(form).getByLabelText("Gültig ab *"), "2026-01-01");
+    await user.type(within(form).getByLabelText("Gültig ab *"), "01.01.2026");
     await user.click(within(form).getByRole("button", { name: "Speichern" }));
     expect(api.createFinanceEntry).toHaveBeenCalledWith("test-klinik", "c-1", expect.objectContaining({
       label: "Softwarepflege", amount: "1200", interval: "annual", valid_from: "2026-01-01", valid_to: null, direction: "expense",
@@ -380,7 +380,7 @@ describe("Finanzdaten", () => {
     await user.click(screen.getByRole("menuitem", { name: "Preis ändern ab …" }));
     const form = screen.getByRole("form", { name: "Preis ändern: Wartungspauschale" });
     await user.type(within(form).getByLabelText("Neuer Betrag *"), "3700");
-    await user.type(within(form).getByLabelText("Gültig ab *"), "2027-01-01");
+    await user.type(within(form).getByLabelText("Gültig ab *"), "01.01.2027");
     await user.click(within(form).getByRole("button", { name: "Neuen Preis speichern" }));
     expect(api.updateFinanceEntry).toHaveBeenCalledWith("test-klinik", "c-1", "e-1", { valid_to: "2026-12-31" });
     expect(api.createFinanceEntry).toHaveBeenCalledWith("test-klinik", "c-1", expect.objectContaining({

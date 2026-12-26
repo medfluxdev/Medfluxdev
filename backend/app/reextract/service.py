@@ -510,6 +510,18 @@ def proposals(session: Session, run: ContractReextraction) -> list[ContractReext
     ))
 
 
+def stored_display(item: ContractReextractionProposal) -> Optional[str]:
+    """Was nach der Entscheidung gespeichert ist: übernommen = neuer Wert, sonst der bisherige.
+
+    Von Hand erfasst („manual“) gilt der Wert in den Vertragsdaten – er steht nicht im Vorschlag (None).
+    """
+    if item.decision == "accepted":
+        return item.new_display
+    if item.decision == "manual":
+        return None
+    return item.old_display
+
+
 def proposal_payload(item: ContractReextractionProposal) -> dict:
     return {
         "id": str(item.id),
@@ -519,6 +531,7 @@ def proposal_payload(item: ContractReextractionProposal) -> dict:
         "kind": item.kind,
         "protected": item.protected,
         "current": item.old_display,
+        "stored": stored_display(item),
         "proposed": item.new_display,
         "confidence": item.confidence,
         "evidence": facts.evidence_detail(item.new_evidence or []),

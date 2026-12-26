@@ -164,7 +164,7 @@ describe("Entscheidung zu einem Feld", () => {
     setup(item, { onOpenAnalysis });
     expect(screen.getByText(/Dieser Wert kommt aus Analyse #2/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Dort übernehmen" }));
-    expect(onOpenAnalysis).toHaveBeenCalled();
+    expect(onOpenAnalysis).toHaveBeenCalledWith("p1");
   });
 
   it("ohne Berechtigung nur lesbar", () => {

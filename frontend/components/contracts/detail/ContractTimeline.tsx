@@ -1,5 +1,6 @@
 "use client";
 
+import DateInput from "@/components/ui/DateInput";
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/components/auth/AuthProvider";
@@ -318,8 +319,8 @@ export default function ContractTimeline({ contractId, orgSlug, workItems, endCh
       {editor.mode === "assign" ? <div className="rg-form-grid">{assigneeSelect}</div> : <div className="rg-form-grid">
         {allowed.has("title") ? <label>Bezeichnung *<input required maxLength={255} list="tl-title-suggestions" value={editForm.title} onChange={(event) => set({ title: event.target.value })} /></label> : null}
         {allowed.has("kind") ? <label>Art<select value={editForm.kind} onChange={(event) => set({ kind: event.target.value })}>{kinds.length === 0 ? <option value={editForm.kind}>{editForm.kind === "pruefung" ? "Prüfung" : editForm.kind}</option> : kinds.map((entry) => <option key={entry.id} value={entry.code}>{entry.label}</option>)}</select></label> : null}
-        {allowed.has("due_date") ? <label>Fällig am *<input type="date" required value={editForm.due_date} onChange={(event) => set({ due_date: event.target.value })} /></label> : null}
-        {allowed.has("remind_on") ? <label>Erinnern am<input type="date" value={editForm.remind_on} max={editForm.due_date || undefined} onChange={(event) => set({ remind_on: event.target.value })} /></label> : null}
+        {allowed.has("due_date") ? <label>Fällig am *<DateInput  required value={editForm.due_date} onChange={(event) => set({ due_date: event.target.value })} /></label> : null}
+        {allowed.has("remind_on") ? <label>Erinnern am<DateInput  value={editForm.remind_on} max={editForm.due_date || undefined} onChange={(event) => set({ remind_on: event.target.value })} /></label> : null}
         {allowed.has("assignee_account_id") ? assigneeSelect : null}
         {allowed.has("escalation_account_id") ? <label>Eskalation an<select value={editForm.escalation_account_id} onChange={(event) => set({ escalation_account_id: event.target.value })}><option value="">Niemand</option>{assignees.map((entry) => <option key={entry.id} value={entry.id}>{entry.display_name}</option>)}</select></label> : null}
         {allowed.has("todo_text") ? <label className="span-full">Was zu tun ist<input maxLength={500} value={editForm.todo_text} onChange={(event) => set({ todo_text: event.target.value })} /></label> : null}
@@ -520,8 +521,8 @@ export default function ContractTimeline({ contractId, orgSlug, workItems, endCh
         <label>Bezeichnung *<input required maxLength={255} list="tl-title-suggestions" placeholder="z. B. Kündigung prüfen" value={form.title} onChange={(event) => setForm((current) => current && ({ ...current, title: event.target.value }))} /></label>
         <datalist id="tl-title-suggestions">{TITLE_SUGGESTIONS.map((value) => <option key={value} value={value} />)}</datalist>
         <label>Art<select value={form.kind} onChange={(event) => setForm((current) => current && ({ ...current, kind: event.target.value }))}>{kinds.length === 0 ? <option value="pruefung">Prüfung</option> : kinds.map((item) => <option key={item.id} value={item.code}>{item.label}</option>)}</select></label>
-        <label>Fällig am *<input type="date" required value={form.due_date} onChange={(event) => setForm((current) => current && ({ ...current, due_date: event.target.value }))} /></label>
-        <label>Erinnern am<input type="date" value={form.remind_on} max={form.due_date || undefined} onChange={(event) => setForm((current) => current && ({ ...current, remind_on: event.target.value }))} /></label>
+        <label>Fällig am *<DateInput  required value={form.due_date} onChange={(event) => setForm((current) => current && ({ ...current, due_date: event.target.value }))} /></label>
+        <label>Erinnern am<DateInput  value={form.remind_on} max={form.due_date || undefined} onChange={(event) => setForm((current) => current && ({ ...current, remind_on: event.target.value }))} /></label>
         <label>Zuständig<select value={form.assignee_account_id} onChange={(event) => setForm((current) => current && ({ ...current, assignee_account_id: event.target.value }))}><option value="">Ich selbst</option>{assignees.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}</select></label>
         <label>Eskalation an<select value={form.escalation_account_id} onChange={(event) => setForm((current) => current && ({ ...current, escalation_account_id: event.target.value }))}><option value="">Niemand</option>{assignees.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}</select></label>
         <label className="span-full">Was zu tun ist<input maxLength={500} value={form.todo_text} onChange={(event) => setForm((current) => current && ({ ...current, todo_text: event.target.value }))} /></label>

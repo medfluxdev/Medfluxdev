@@ -143,3 +143,34 @@ def test_new_partner_is_prefilled_from_what_the_ai_found(tmp_path):
     assert found["values"]["email"] == "service@abiomed.example"
     assert (found["values"]["street"], found["values"]["postal_code"], found["values"]["city"]) == ("Neuenhofer Weg 3", "52074", "Aachen")
     assert {item["field"] for item in found["sources"]} == set(found["values"])
+
+
+def test_parse_address_reads_a_po_box_without_calling_it_a_street():
+    from app.register.partner_suggestions import parse_address
+
+    only_box = parse_address("Medtec AG, Abteilung Service, Postfach 10 20 30, 12345 Beispielstadt am Fluss", "Medtec AG")
+    assert only_box == {"po_box": "10 20 30", "po_box_postal_code": "12345", "city": "Beispielstadt am Fluss"}
+    both = parse_address("Medtec AG Werner-Beispiel-Str. 1, Postfach 123456, 80333 München")
+    assert both["street"] == "Werner-Beispiel-Str. 1" and both["po_box"] == "123456" and "po_box_postal_code" not in both
+
+
+def test_scan_pages_reads_supplier_facts_from_the_letterhead_but_never_the_customer():
+    from app.register.partner_suggestions import scan_pages
+
+    page = "\n".join([
+        "Medtec AG, Abteilung Service, Postfach 10 20 30, 12345 Beispielstadt am Fluss",
+        "Klinikum Musterstadt GmbH",
+        "Musterweg 2",
+        "54321 Musterstadt",
+        "Telefon +49 30 1234567",
+        "Fax +49 30 7654321",
+        "USt-IdNr.: DE 123 456 789",
+        "www.medtec.example/service",
+    ])
+    found = {field: value for field, value, _page, _quote in scan_pages([(1, page)], "Medtec AG Healthcare", "Klinikum Musterstadt GmbH")}
+    assert found["vat_id"] == "DE123456789" and found["website"] == "www.medtec.example"
+    assert found["phone"] == "+49 30 1234567" and found["fax"] == "+49 30 7654321"
+    assert found["po_box"] == "10 20 30" and found["city"] == "Beispielstadt am Fluss"
+    assert "street" not in found  # die Straße des Krankenhauses gehört nicht dem Partner
+    only_customer = "Klinikum Musterstadt GmbH\nMusterweg 2\n54321 Musterstadt"
+    assert scan_pages([(1, only_customer)], "Medtec AG", "Klinikum Musterstadt GmbH") == []

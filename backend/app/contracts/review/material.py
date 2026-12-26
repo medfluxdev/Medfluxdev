@@ -12,6 +12,7 @@ nicht-materiale Felder sind bewusst NICHT enthalten.
 
 from __future__ import annotations
 
+import re
 from typing import Callable, Optional
 
 from app.contracts.review.field_spec import FIELD_SPECS, TIER_ESSENTIAL
@@ -361,6 +362,24 @@ def evidence_base(field_ref: str) -> str:
     return str(field_ref).split(".evidence", 1)[0] or str(field_ref)
 
 
+_TAIL_WORDS = {
+    "availability": "Verfügbarkeit", "response": "Reaktion", "resolution": "Behebung", "time": "Zeit", "times": "Zeiten",
+    "hours": "Zeiten", "service": "Service", "emergency": "Notfall", "penalty": "Vertragsstrafe", "penalties": "Vertragsstrafen",
+    "notes": "Hinweise", "note": "Hinweis", "support": "Support", "maintenance": "Wartung", "inspection": "Prüfung",
+    "spare": "Ersatz", "parts": "Teile", "warranty": "Gewährleistung", "liability": "Haftung", "price": "Preis",
+    "notice": "Kündigungsfrist", "period": "Frist", "term": "Laufzeit", "renewal": "Verlängerung", "payment": "Zahlung",
+}
+
+
+def _readable_tail(parts: list[str]) -> str:
+    """Technischen Schlüssel (`availability_24_7`) als lesbaren Titel (`Verfügbarkeit 24/7`) zeigen."""
+    text = " ".join(" ".join(parts).replace("_", " ").split())
+    text = re.sub(r"(?<!\d)24 7(?!\d)", "24/7", text)
+    words = [_TAIL_WORDS.get(word.lower(), word) for word in text.split(" ")]
+    out = " ".join(words)
+    return out[:1].upper() + out[1:] if out else out
+
+
 def evidence_fact_label(base: str) -> str:
     from app.reextract.facts import LABELS
 
@@ -373,7 +392,9 @@ def evidence_fact_label(base: str) -> str:
         if key in _EVIDENCE_LABELS:
             return _EVIDENCE_LABELS[key]
     group = _GROUP_LABELS.get(parts[0], "Angabe")
-    return f"{group} (weiterer Nachweis)" if len(parts) == 1 else f"{group}: {' '.join(parts[1:]).replace('_', ' ')}"
+    if len(parts) > 1:
+        return f"{group}: {_readable_tail(parts[1:])}"
+    return f"{group} (weiterer Nachweis)"
 
 
 def fact_label(fact_key: str) -> str:

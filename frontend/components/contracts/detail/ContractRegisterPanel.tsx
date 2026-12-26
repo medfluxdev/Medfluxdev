@@ -1,5 +1,6 @@
 "use client";
 
+import DateInput, { firstInvalidDate } from "@/components/ui/DateInput";
 import StatusBadge from "@/components/ui/StatusBadge";
 import CollapsibleSection from "@/components/ui/CollapsibleSection";
 import { useSearchParams } from "next/navigation";
@@ -361,6 +362,7 @@ export default function ContractRegisterPanel({ contractId, orgSlug, onChanged, 
   const [assignees, setAssignees] = useState<AssigneeDto[]>([]);
   const [transition, setTransition] = useState<BusinessStatus | null>(null);
   const transitionFormRef = useRef<HTMLFormElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
 
   // Ein eingeklappter Statuskasten verbirgt das Formular: aufklappen und hineinspringen.
   useEffect(() => {
@@ -512,6 +514,12 @@ export default function ContractRegisterPanel({ contractId, orgSlug, onChanged, 
 
   async function save() {
     if (!register) return;
+    const invalid = firstInvalidDate(panelRef.current);
+    if (invalid) {
+      setMessage({ tone: "error", text: invalid.validationMessage });
+      invalid.focus();
+      return;
+    }
     const changes: Draft = {};
     for (const [key, field] of Object.entries(register.fields)) {
       if (!same(draft[key], field.value)) changes[key] = draft[key] ?? null;
@@ -785,6 +793,7 @@ export default function ContractRegisterPanel({ contractId, orgSlug, onChanged, 
       const found = await getPartnerPrefill(orgSlug, contractId);
       const filled = Object.keys(found.values);
       if (filled.length) toast(`Aus dem Vertrag vorbelegt: ${found.sources.map((item) => item.label).join(", ")}. Bitte prüfen.`, "success");
+      else toast("Die Analyse hat zu diesem Partner keine Angaben (Adresse, Telefon, E-Mail) belegt gefunden – bitte von Hand erfassen.", "info");
       setNewPartner({ ...base, ...found.values });
     } catch {
       setNewPartner(base);
@@ -806,7 +815,7 @@ export default function ContractRegisterPanel({ contractId, orgSlug, onChanged, 
       case "bool":
         return <input id={id} type="checkbox" checked={Boolean(draft[key])} onChange={(event) => set(key, event.target.checked)} />;
       case "date":
-        return <input id={id} type="date" value={text(key)} onChange={(event) => set(key, event.target.value || null)} />;
+        return <DateInput id={id} value={text(key)} onChange={(event) => set(key, event.target.value || null)} />;
       case "int":
         return <input id={id} type="number" min={0} value={text(key)} onChange={(event) => set(key, event.target.value === "" ? null : Number(event.target.value))} />;
       case "decimal":
@@ -953,7 +962,7 @@ export default function ContractRegisterPanel({ contractId, orgSlug, onChanged, 
     </>}
   </div>;
 
-  return <div className="rg-panel">
+  return <div className="rg-panel" ref={panelRef}>
     {view === "status" ? <CollapsibleSection
       id="rg-status"
       className="rg-status vs-card"
@@ -1010,11 +1019,11 @@ export default function ContractRegisterPanel({ contractId, orgSlug, onChanged, 
         <strong>{register.business_status === "geloescht" ? "Stornierung aufheben" : `Statuswechsel nach „${BUSINESS_STATUS_LABEL[transition]}“`}</strong>
         {register.business_status === "geloescht" ? <p className="rg-hint">Der Vertrag kehrt in den Status vor der Stornierung zurück: „{BUSINESS_STATUS_LABEL[transition]}“. Die Daten bleiben unverändert.</p> : null}
         {transition === "gekuendigt" ? <>
-          <label>Gekündigt am<input type="date" required value={transitionForm.terminated_on} onChange={(event) => setTransitionForm((form) => ({ ...form, terminated_on: event.target.value }))} /></label>
-          <label>Gekündigt zum<input type="date" required value={transitionForm.effective_date} onChange={(event) => setTransitionForm((form) => ({ ...form, effective_date: event.target.value }))} /></label>
+          <label>Gekündigt am<DateInput  required value={transitionForm.terminated_on} onChange={(event) => setTransitionForm((form) => ({ ...form, terminated_on: event.target.value }))} /></label>
+          <label>Gekündigt zum<DateInput  required value={transitionForm.effective_date} onChange={(event) => setTransitionForm((form) => ({ ...form, effective_date: event.target.value }))} /></label>
           <p className="field-hint">Vorschlag: heute und das berechnete Vertragsende – bitte mit dem Kündigungsschreiben abgleichen.</p>
         </> : null}
-        {transition === "beendet" ? <label>Beendet am<input type="date" value={transitionForm.effective_date} onChange={(event) => setTransitionForm((form) => ({ ...form, effective_date: event.target.value }))} /></label> : null}
+        {transition === "beendet" ? <label>Beendet am<DateInput  value={transitionForm.effective_date} onChange={(event) => setTransitionForm((form) => ({ ...form, effective_date: event.target.value }))} /></label> : null}
         {transition === "gueltig" && register.review_pending ? <label className="rg-check"><input type="checkbox" checked={transitionForm.acknowledge} onChange={(event) => setTransitionForm((form) => ({ ...form, acknowledge: event.target.checked }))} />Die KI-Werte sind noch nicht vollständig geprüft. Ich gebe den Vertrag trotzdem frei.</label> : null}
         {transition === "in_arbeit" && register.business_status !== "geloescht" ? <p className="rg-hint">Zurück in Bearbeitung: Fristen, Erinnerungen und Kosten werden nicht überwacht, bis der Vertrag wieder „Gültig“ ist. Die Daten bleiben unverändert.</p> : null}
         {transition === "geloescht" ? <p className="rg-hint">„Storniert“ markiert den Vertrag nur als ungültig; Daten bleiben. Einen Vertrag ganz entfernen: „⋯ → Löschung beantragen“ im Kopf.</p> : null}
@@ -1115,6 +1124,8 @@ export default function ContractRegisterPanel({ contractId, orgSlug, onChanged, 
                 onOther={suggestion.kind === "ai" ? () => { startEdit(section.id); } : undefined} /> : null}
               {editing && FIELD_HELP[def.key] ? <span className="field-hint rg-help">{FIELD_HELP[def.key]}</span> : null}
               {!editing ? <>{originBadge}{sourceChip}</> : null}
+              {!editing && empty && def.kind === "partner" && register.supplier_text
+                ? <span className="field-hint rg-help">Laut Prüfung: „{register.supplier_text}“ – noch nicht im Partnerstamm. {editable && can("partner.edit") ? <button type="button" className="rg-link" onClick={() => void startNewPartner()}>Als Partner anlegen</button> : null}</span> : null}
               {!editing && editable && provenance?.origin === "ai" ? <button type="button" className="rg-link" disabled={busy} onClick={() => confirm(fieldKeys(def))}>Bestätigen</button> : null}
               {empty && !suggestion && editable && register.business_status !== "geloescht" ? <button type="button" className="rg-add" onClick={() => jumpTo(def.key)} aria-label={`${label} erfassen`}>Erfassen</button> : null}
               {empty && editable && onSearchInDocument && searchableKeys?.has(def.key) && register.business_status !== "geloescht" ? <button type="button" className="rg-link" onClick={() => onSearchInDocument(def.key)} aria-label={`${label} im Dokument suchen`}>Im Dokument suchen</button> : null}

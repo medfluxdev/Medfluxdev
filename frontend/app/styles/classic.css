@@ -1,0 +1,138 @@
+/*
+ * MedFlux – Darstellungsart „Klassisch“ (data-style="classic" am <html>).
+ * Für Nutzer, die eine nüchterne Büro-Oberfläche gewohnt sind: wenig Farbe, keine Kennfarben,
+ * keine Symbolkacheln, Text statt Piktogramme, eckige Bedienelemente, Tabellen mit Gitterlinien.
+ * Nur Darstellung: Inhalte, Rechte und Berechnungen bleiben unverändert. Zustände behalten
+ * immer ihr Wort (Signal = Farbe + Form + Wort); Farbe allein trägt nie eine Bedeutung.
+ * Wird als letzte Datei geladen. Jederzeit umschaltbar: Kontomenü → Darstellung → Darstellungsart.
+ */
+
+:root[data-style="classic"] {
+  --font-sans: "Segoe UI", Arial, Helvetica, sans-serif;
+  --font-display: "Segoe UI", Arial, Helvetica, sans-serif;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 4px;
+  --shadow-sm: none;
+  --shadow-md: none;
+  --shadow-card: none;
+  --sidebar-width: 14rem;
+  --header-height: 48px;
+  --control-height-md: 2rem;
+  --table-row-comfortable: 2rem;
+  --color-brand: var(--color-accent);
+  --color-sidebar: var(--color-surface-subtle);
+  --color-highlight-eyebrow: var(--color-text-muted);
+
+  /* Kennfarben aus: Art der Angabe steht im Text, nicht in der Farbe. */
+  --color-tag-category: var(--color-text);
+  --color-tag-category-bg: var(--color-surface-subtle);
+  --color-tag-category-border: var(--color-border-strong);
+  --color-tag-cost: var(--color-text);
+  --color-tag-cost-bg: var(--color-surface-subtle);
+  --color-tag-cost-border: var(--color-border-strong);
+  --color-tag-department: var(--color-text);
+  --color-tag-department-bg: var(--color-surface-subtle);
+  --color-tag-department-border: var(--color-border-strong);
+  --color-tag-device: var(--color-text);
+  --color-tag-device-bg: var(--color-surface-subtle);
+  --color-tag-device-border: var(--color-border-strong);
+  --color-tag-hospital: var(--color-text);
+  --color-tag-hospital-bg: var(--color-surface-subtle);
+  --color-tag-hospital-border: var(--color-border-strong);
+  --color-tag-note: var(--color-text);
+  --color-tag-note-bg: var(--color-surface-subtle);
+  --color-tag-note-border: var(--color-border-strong);
+  --color-tag-partner: var(--color-text);
+  --color-tag-partner-bg: var(--color-surface-subtle);
+  --color-tag-partner-border: var(--color-border-strong);
+  --color-tag-type: var(--color-text);
+  --color-tag-type-bg: var(--color-surface-subtle);
+  --color-tag-type-border: var(--color-border-strong);
+  --color-tag-unit: var(--color-text);
+  --color-tag-unit-bg: var(--color-surface-subtle);
+  --color-tag-unit-border: var(--color-border-strong);
+  --color-termin-aufgabe: var(--color-text);
+  --color-termin-aufgabe-bg: var(--color-surface-subtle);
+  --color-termin-aufgabe-border: var(--color-border-strong);
+  --color-termin-erinnerung: var(--color-text);
+  --color-termin-erinnerung-bg: var(--color-surface-subtle);
+  --color-termin-erinnerung-border: var(--color-border-strong);
+  --color-termin-frist: var(--color-text);
+  --color-termin-frist-bg: var(--color-surface-subtle);
+  --color-termin-frist-border: var(--color-border-strong);
+  --color-termin-ki: var(--color-text);
+  --color-termin-ki-bg: var(--color-surface-subtle);
+  --color-termin-ki-border: var(--color-border-strong);
+  --color-termin-loeschung: var(--color-text);
+  --color-termin-loeschung-bg: var(--color-surface-subtle);
+  --color-termin-loeschung-border: var(--color-border-strong);
+  --color-termin-wartung: var(--color-text);
+  --color-termin-wartung-bg: var(--color-surface-subtle);
+  --color-termin-wartung-border: var(--color-border-strong);
+  --color-decision-monitor: var(--color-text);
+  --color-decision-monitor-bg: var(--color-surface-subtle);
+  --color-decision-monitor-border: var(--color-border-strong);
+  --color-decision-renegotiate: var(--color-text);
+  --color-decision-renegotiate-bg: var(--color-surface-subtle);
+  --color-decision-renegotiate-border: var(--color-border-strong);
+  --color-decision-renew: var(--color-text);
+  --color-decision-renew-bg: var(--color-surface-subtle);
+  --color-decision-renew-border: var(--color-border-strong);
+  --color-decision-terminate: var(--color-text);
+  --color-decision-terminate-bg: var(--color-surface-subtle);
+  --color-decision-terminate-border: var(--color-border-strong);
+  --color-split-0: var(--color-text-muted);
+  --color-split-1: var(--color-text-muted);
+  --color-split-2: var(--color-text-muted);
+  --color-split-3: var(--color-text-muted);
+}
+:root[data-style="classic"][data-density="compact"] {
+  --table-row-comfortable: 1.625rem;
+  --control-height-md: 1.75rem;
+}
+
+/* Titel: schlicht, ohne Serife */
+:root[data-style="classic"] h1 { font-weight: var(--weight-semibold); letter-spacing: 0; }
+
+/* Symbolkacheln und Zierbilder aus; die Überschrift trägt die Karte */
+:root[data-style="classic"] .collapsible-icon,
+:root[data-style="classic"] .kpi-icon,
+:root[data-style="classic"] .my-todo-icon,
+:root[data-style="classic"] .empty-state-icon,
+:root[data-style="classic"] .shell-nav-item .shell-icon { display: none; }
+:root[data-style="classic"] .collapsible > .collapsible-head.has-icon { grid-template-columns: minmax(0, 1fr) auto; }
+:root[data-style="classic"] .shell-nav-item { min-height: 2rem; border-radius: 0; font-weight: var(--weight-regular); }
+:root[data-style="classic"] .shell--collapsed .shell-nav-item .shell-icon { display: block; }
+:root[data-style="classic"] .shell-nav-item.is-active { background: var(--color-accent); color: var(--color-accent-contrast); box-shadow: none; font-weight: var(--weight-semibold); }
+
+/* Karten: flacher Rahmen, Kopfzeile wie ein Gruppenrahmen */
+:root[data-style="classic"] .card,
+:root[data-style="classic"] .collapsible { border-radius: var(--radius-md); box-shadow: none; }
+:root[data-style="classic"] .collapsible > .collapsible-head { background: var(--color-surface-muted); }
+
+/* Schaltflächen: eckig, ohne Hervorhebung außer der Hauptaktion */
+:root[data-style="classic"] .btn { font-weight: var(--weight-regular); }
+:root[data-style="classic"] .btn-primary { font-weight: var(--weight-semibold); }
+
+/* Tabellen: Gitterlinien, Zebrastreifen, fette Kopfzeile */
+:root[data-style="classic"] .data-table,
+:root[data-style="classic"] .rg-table { border-collapse: collapse; }
+:root[data-style="classic"] .data-table th,
+:root[data-style="classic"] .data-table td,
+:root[data-style="classic"] .rg-table th,
+:root[data-style="classic"] .rg-table td { border: 1px solid var(--color-border); }
+:root[data-style="classic"] .data-table thead th,
+:root[data-style="classic"] .rg-table thead th { background: var(--color-surface-muted); color: var(--color-text); font-weight: var(--weight-semibold); text-transform: none; letter-spacing: 0; }
+:root[data-style="classic"] .data-table tbody tr:nth-child(even),
+:root[data-style="classic"] .rg-table tbody tr:nth-child(even) { background: var(--color-surface-subtle); }
+
+/* Plaketten: keine Pillen, kein Symbol – das Wort genügt (Farbe bleibt als Zusatz) */
+:root[data-style="classic"] .badge,
+:root[data-style="classic"] .status-badge { border-radius: var(--radius-sm); font-weight: var(--weight-regular); }
+:root[data-style="classic"] .badge .signal-icon,
+:root[data-style="classic"] .status-badge .signal-icon { display: none; }
+
+@media (forced-colors: active) {
+  :root[data-style="classic"] .shell-nav-item.is-active { forced-color-adjust: none; background: Highlight; color: HighlightText; }
+}

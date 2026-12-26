@@ -174,10 +174,10 @@ describe("Direkt zur Stelle: Vertragsdaten", () => {
     await screen.findByRole("heading", { name: "Laufzeit, Fristen & Kündigung" });
     await user.click(fieldButton("term_start_date", "Vertragsbeginn erfassen"));
     const start = await waitFor(() => { const el = document.getElementById("rg-term_start_date") as HTMLInputElement; expect(el).toHaveFocus(); return el; });
-    await user.type(start, "2026-01-01");
+    await user.type(start, "01.01.2026");
     await user.click(fieldButton("partner_id", "Vertragspartner erfassen"));
     await waitFor(() => expect(document.getElementById("rg-partner_id")).toHaveFocus());
-    expect((document.getElementById("rg-term_start_date") as HTMLInputElement).value).toBe("2026-01-01");
+    expect((document.getElementById("rg-term_start_date") as HTMLInputElement).value).toBe("01.01.2026");
   });
 
   it("ohne Bearbeitungsrecht: springt zum Feld, hebt es hervor und sagt warum nichts zu bearbeiten ist", async () => {
@@ -254,7 +254,7 @@ describe("Im Dokument suchen (erneute Erfassung)", () => {
     await user.click(screen.getByRole("button", { name: "Vertrag & Partner bearbeiten" }));
     await user.type(screen.getByLabelText("Kurzbeschreibung"), " Neu");
     await user.click(screen.getByRole("button", { name: "Laufzeit, Fristen & Kündigung bearbeiten" }));
-    await user.type(document.getElementById("rg-term_start_date") as HTMLInputElement, "2026-01-01");
+    await user.type(document.getElementById("rg-term_start_date") as HTMLInputElement, "01.01.2026");
     // Abbrechen im Laufzeit-Kasten verwirft nur dessen Eingabe.
     await user.click(screen.getByRole("button", { name: "Abbrechen (Laufzeit, Fristen & Kündigung)" }));
     expect(document.getElementById("rg-term_start_date")).toBeNull();

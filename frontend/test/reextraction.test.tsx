@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { axe } from "jest-axe";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import ReextractionPanel, { ReextractionBanner, openProposals, parsePages, safeUnchanged } from "@/components/contracts/detail/Reextraction";
+import ReextractionPanel, { ReextractionChip, openProposals, parsePages, safeUnchanged } from "@/components/contracts/detail/Reextraction";
 import ProposalReviewMode from "@/components/contracts/detail/ProposalReviewMode";
 import OpenPoints, { buildOpenPoints } from "@/components/contracts/detail/OpenPoints";
 import type { Proposal, ReextractionRun, ReextractionState } from "@/lib/domain-api/reextraction";
@@ -320,12 +320,11 @@ describe("Verlauf und Zurücknahme", () => {
 });
 
 describe("Hinweise außerhalb der Karte", () => {
-  it("Kopfhinweis nennt die Analyse und die offenen Vorschläge", async () => {
+  it("Kopfchip nennt die Analyse und die offenen Vorschläge", async () => {
     const user = userEvent.setup();
     const onOpen = vi.fn();
-    render(<ReextractionBanner state={state({ run: run(), rows: ROWS })} onOpen={onOpen} />);
-    expect(screen.getByText("Analyse #3 fertig: 3 Vorschläge zum Prüfen.")).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Prüfen" }));
+    render(<ReextractionChip state={state({ run: run(), rows: ROWS })} onOpen={onOpen} />);
+    await user.click(screen.getByRole("button", { name: "Analyse #3 · 3 Vorschläge" }));
     expect(onOpen).toHaveBeenCalled();
   });
 

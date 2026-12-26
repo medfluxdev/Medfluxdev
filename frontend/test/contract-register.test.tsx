@@ -231,6 +231,20 @@ describe("Vertragsregister – Stammdaten", () => {
     await waitFor(() => expect(api.updateContractRegister).toHaveBeenCalledWith("test-klinik", "c-1", { changes: { subject_text: "INT-7" } }));
   });
 
+  it("ein unmögliches Datum wird nicht gespeichert – das bisherige Datum bleibt erhalten", async () => {
+    const user = userEvent.setup();
+    render(<ContractRegisterPanel contractId="c-1" orgSlug="test-klinik" />);
+    await screen.findByRole("heading", { name: "Laufzeit, Fristen & Kündigung" });
+    await user.click(screen.getByRole("button", { name: "Laufzeit, Fristen & Kündigung bearbeiten" }));
+    const start = document.getElementById("rg-term_start_date") as HTMLInputElement;
+    await user.clear(start);
+    await user.type(start, "31.02.2026");
+    await user.click(screen.getByRole("button", { name: "Speichern" }));
+    expect(screen.getByText("Bitte ein Datum als TT.MM.JJJJ eingeben.")).toBeInTheDocument();
+    expect(api.updateContractRegister).not.toHaveBeenCalled();
+    expect(start).toHaveFocus();
+  });
+
   it("Vertragsstatus: fehlende Angaben sperren die Freigabe und springen zum Feld", async () => {
     const user = userEvent.setup();
     const onOpenField = vi.fn();
@@ -253,7 +267,7 @@ describe("Vertragsregister – Stammdaten", () => {
     api.getContractRegister.mockResolvedValue(register({ business_status: "gueltig", business_status_label: "Gültig", missing_for_valid: [], allowed_transitions: [{ target: "gekuendigt", label: "Gekündigt" }, { target: "beendet", label: "Beendet" }] }));
     render(<ContractRegisterPanel view="status" contractId="c-1" orgSlug="test-klinik" />);
     await user.click(await screen.findByRole("button", { name: "Kündigung erfassen" }));
-    expect(screen.getByLabelText("Gekündigt am")).toHaveValue("2026-10-04");
+    expect(screen.getByLabelText("Gekündigt am")).toHaveValue("04.10.2026");
     expect(screen.getByLabelText("Gekündigt zum")).not.toHaveValue("");
     await user.click(screen.getByRole("button", { name: "Status ändern" }));
     await waitFor(() => expect(api.changeContractStatus).toHaveBeenCalledWith("test-klinik", "c-1", expect.objectContaining({ target: "gekuendigt", terminated_on: "2026-10-04" })));

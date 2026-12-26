@@ -105,7 +105,7 @@ def _effective_write(*, value) -> dict:
 
 def _latest_fact_reviews(session, contract_id) -> dict[str, FactReview]:
     rows = session.scalars(
-        select(FactReview).where(FactReview.contract_id == contract_id)
+        select(FactReview).where(FactReview.contract_id == contract_id).order_by(FactReview.created_at)
     ).all()
     latest: dict[str, FactReview] = {}
     for row in rows:
@@ -927,11 +927,17 @@ def resolve_review_warnings(data: dict, states: list[dict], review_status: str) 
         conflict = build_conflict(warning, data, by_key)
         if conflict is not None:
             warning["conflict"] = conflict
+    maintained_cost = bool(((data.get("register_facts") or {}).get("annual_cost") or {}).get("amount"))
     all_done = review_status == "reviewed" and not any(
         state["present"] and state["state"] not in RESOLVED_STATES and state["state"] != "voided" for state in states
     )
     for warning in data.get("warnings") or []:
         if not warning.get("requires_review"):
+            continue
+        # Fehlende Kostenangabe im Dokument ist erledigt, sobald Jahreskosten in „Finanzen“ gepflegt sind.
+        if maintained_cost and warning.get("warning_type") == "missing_cost_data":
+            warning["requires_review"] = False
+            warning["review_resolved"] = True
             continue
         facts = [by_key[key] for key in _warning_facts(warning) if key in by_key]
         resolved = all(state["state"] in RESOLVED_STATES for state in facts) if facts else all_done
@@ -966,6 +972,32 @@ def _refresh_risk(data: dict) -> None:
         data["risk_level"] = level
 
 
+def close_missing_cost_items(session, *, organization_id, contract_id, now: Optional[datetime] = None) -> int:
+    """Aufgabe „Kosten fehlen“ schließen, wenn Jahreskosten in „Finanzen“ gepflegt sind (die Angabe fehlt dann nicht mehr)."""
+    from app.database.models.work_item import WorkItem
+
+    now = now or datetime.now(timezone.utc)
+    items = session.scalars(
+        select(WorkItem).where(
+            (WorkItem.organization_id == organization_id)
+            & (WorkItem.contract_id == contract_id)
+            & (WorkItem.item_type == "missing_cost")
+            & (WorkItem.active.is_(True))
+            & (WorkItem.status != "resolved")
+        )
+    ).all()
+    for item in items:
+        item.status = "resolved"
+        item.status_updated_at = now
+        item.active = False
+    if items:
+        session.flush()
+    from app.work_queue.service import collapse_review_duplicates
+
+    collapse_review_duplicates(session, organization_id=organization_id, contract_id=contract_id, now=now)
+    return len(items)
+
+
 def resolve_review_work_items(session, *, organization_id, contract_id, data: dict) -> int:
     """Prüf-Aufgaben (Arbeitsvorrat) schließen, deren Angaben in der Faktprüfung geprüft sind.
 
@@ -998,6 +1030,9 @@ def resolve_review_work_items(session, *, organization_id, contract_id, data: di
     resolve_review_warnings(probe, states, review.status if review is not None else "unreviewed")
     now = datetime.now(timezone.utc)
     closed = 0
+    contract = session.get(Contract, contract_id)
+    if contract is not None and contract.maintained_annual_cost is not None:
+        closed += close_missing_cost_items(session, organization_id=organization_id, contract_id=contract_id, now=now)
     for entry in probe["warnings"]:
         if entry.get("review_resolved"):
             item = entry["_item"]

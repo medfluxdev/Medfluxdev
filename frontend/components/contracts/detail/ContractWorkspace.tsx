@@ -52,7 +52,7 @@ import { servicesVisible as servicesVisibleFor } from "@/lib/contract-services";
 import { CONFLICT_TARGET, FIELD_PARAM, FINANCE_ENTRIES_TARGET, FINANCE_SUGGESTIONS_TARGET, REEXTRACTION_TARGET, SECTION_PARAM, normalizeTarget, contractHref, documentSearchHref, MISSING_SEARCH, sectionAnchor, warningTarget, type FixTarget } from "@/lib/fix-targets";
 import { useContractGaps } from "./ContractGaps";
 import { setPageCommands } from "@/lib/page-commands";
-import ReextractionPanel, { ReextractionBanner, fieldSearchMap, openProposals, useReextraction } from "./Reextraction";
+import ReextractionPanel, { ReextractionChip, fieldSearchMap, openProposals, useReextraction } from "./Reextraction";
 import ProposalReviewMode from "./ProposalReviewMode";
 import SourceCapture from "./SourceCapture";
 import RiskButton from "./RiskButton";
@@ -287,7 +287,7 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
   // „Fehlende Angaben im Dokument suchen“: nur mit Recht, ohne laufende Auswertung und wenn etwas fehlt.
   const reextractionBusy = reextraction.state?.run?.status === "queued" || reextraction.state?.run?.status === "running";
   // Stand der KI-Analyse für Unterreiter und Knopf: offene Vorschläge einer fertigen Analyse bzw. „läuft“.
-  const analysisOpen = reextraction.state?.run?.status === "ready" && !reextraction.state.run.stale ? openProposals(reextraction.state.rows).length : 0;
+  const analysisOpen = reextraction.state?.run?.status === "ready" && !reextraction.state.run.stale ? openProposals(reextraction.state.rows, data.field_review ?? null).length : 0;
   const analysisBadge = reextractionBusy ? "läuft" : analysisOpen ? String(analysisOpen) : null;
   const searchMissingHref = reextraction.state?.can_start && !reextractionBusy && (reextraction.state?.missing.length ?? 0) > 0
     ? documentSearchHref(data.contract_id, MISSING_SEARCH)
@@ -334,6 +334,10 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
       if (element) {
         const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
         revealBox(element);
+        // Zugeklappte Karten (CollapsibleSection) rund um das Ziel aufklappen, sonst landet man auf verstecktem Inhalt.
+        for (let card = element.closest<HTMLElement>(".collapsible.is-collapsed"); card; card = card.parentElement?.closest<HTMLElement>(".collapsible.is-collapsed") ?? null) {
+          card.querySelector<HTMLButtonElement>(":scope > .collapsible-head .collapsible-toggle")?.click();
+        }
         element.scrollIntoView?.({ block: "start", behavior: reduce ? "auto" : "smooth" });
         return;
       }
@@ -487,6 +491,13 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
     if (quote && mainDocumentId) showProposalEvidence({ page, quote });
     else showDocumentPage(page);
   }
+  /** „Dort übernehmen“: direkt zum Vorschlag dieser Angabe (geführt), sonst zur KI-Analyse. */
+  function openAnalysisProposal(proposalId?: string | null) {
+    const row = proposalId ? reextraction.state?.rows.find((item) => item.id === proposalId) : undefined;
+    if (row && reextraction.state?.run) { startProposalReview(row.key); return; }
+    setReviewMode(null);
+    openTarget(REEXTRACTION_TARGET);
+  }
   function startProposalReview(startKey: string | null = null) {
     if (!inDocumentWorkspace) setRoute("documents", "document");
     setReviewMode(null);
@@ -521,6 +532,23 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
     setDocumentVersionId(mainDocumentId);
     setNavTarget({ document_version_id: mainDocumentId, page, bbox: null, bbox_space: "pdf_points", supports_exact_navigation: false, label: `Fundstelle Seite ${page}` });
     window.setTimeout(() => document.querySelector(".cw-pdf-shell")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0);
+  }
+
+  // „Fristen ansehen“: Reiter öffnen (falls nötig), zugeklappte Karten aufklappen und zur Entscheidung scrollen.
+  function openDeadlines() {
+    setRoute("deadlines");
+    let tries = 0;
+    const seek = () => {
+      const heading = document.getElementById("dec-heading") ?? document.getElementById("tl-heading");
+      if (!heading) { if (tries++ < 30) window.setTimeout(seek, 100); return; }
+      for (const id of ["dec-heading", "tl-heading"]) {
+        const card = document.getElementById(id)?.closest(".collapsible");
+        if (card?.classList.contains("is-collapsed")) card.querySelector<HTMLButtonElement>(".collapsible-toggle")?.click();
+      }
+      const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      heading.scrollIntoView?.({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    };
+    seek();
   }
 
   function openTarget(target: FixTarget) {
@@ -738,7 +766,7 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
     } : null,
     analysis: reextraction.state ? {
       number: reextraction.state.run?.status === "ready" && !reextraction.state.run.stale ? reextraction.state.run.number : null,
-      open: reextraction.state.run?.status === "ready" && !reextraction.state.run.stale ? openProposals(reextraction.state.rows).length : 0,
+      open: reextraction.state.run?.status === "ready" && !reextraction.state.run.stale ? openProposals(reextraction.state.rows, fieldReview).length : 0,
       newDocument: reextraction.state.new_document?.filename ?? (reextraction.state.new_document ? "" : null),
     } : null,
     cancelByUnknown: !headerCancelBy && !fixedTerm,
@@ -796,10 +824,11 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
               ? <button type="button" className="header-link" onClick={() => openEvidence(contractNumberEvidence)} title="Fundstelle im Dokument zeigen">Nr. lt. Dokument <span className="mono">{data.contract_number}</span></button>
               : <button type="button" className="header-link" onClick={() => openTarget({ tab: "register", section: "identity" })} title="In den Vertragsdaten ansehen">Nr. lt. Dokument <span className="mono">{data.contract_number}</span></button>}</> : null}</p>
           <div className="object-header-title">
-            <h1>{data.contract_title ?? data.contract_number ?? "Vertrag"}</h1>
+            <h1 title={data.contract_title ?? data.contract_number ?? "Vertrag"}>{data.contract_title ?? data.contract_number ?? "Vertrag"}</h1>
             {data.business_status ? <button type="button" className="badge-button status-button" onClick={() => openTarget({ tab: "overview", section: "status" })} title="Vertragsstatus ansehen oder ändern"><StatusBadge label={BUSINESS_STATUS_LABEL[data.business_status as BusinessStatus] ?? data.business_status} tone={BUSINESS_STATUS_TONE[data.business_status as BusinessStatus] ?? "neutral"} /></button> : null}
           </div>
           {/* Zeile 1 „was und mit wem“, Zeile 2 „wer und wo“: jede Angabe genau einmal, hier im Kopf (sichtbar in allen Reitern). */}
+          <div className="object-header-lines">
           <ChipRow label="Vertrag" families={[[
             data.assignment?.contract_type
               ? { key: "type", node: <TagChip kind="type" as="button" srLabel="Vertragstyp" onClick={() => openTarget({ tab: "register", section: "ownership" })} title="Vertragstyp – in der Organisationszuordnung ändern">{data.assignment.contract_type}</TagChip> }
@@ -812,23 +841,25 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
                 : null,
           ]]} />
           <ResponsibilityChips assignment={data.assignment} canEdit={canEditData} hospitalCount={hospitalCount} onOpen={() => openTarget({ tab: "register", section: "ownership" })} />
-          <div className="object-header-meta object-header-signals">
+          <div className="object-header-meta object-header-signals" >
             {openPoints?.length ? <Link className={`tag-chip tag-chip--attention${openPoints[0].tone === "critical" ? " tag-chip--critical" : ""}`} href={contractHref(data.contract_id, { tab: "overview", section: "offene-punkte" })} onClick={(event) => { event.preventDefault(); openTarget({ tab: "overview", section: "offene-punkte" }); }}><svg className="tag-chip-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3.5 22 20H2z" /><path d="M12 10v4M12 17v.5" /></svg>Offene Punkte · {openPoints.length}</Link> : null}
             <FieldReviewButton review={fieldReview} onOpenField={(field) => startFieldReview(field.tier, field.fact_key)} onStartGuided={(tier) => startFieldReview(tier)} />
+            <ReextractionChip review={fieldReview} state={reextraction.state} onOpen={() => openTarget(REEXTRACTION_TARGET)} />
             <RiskButton contractId={data.contract_id} orgSlug={orgSlug} risk={data.risk ?? (data.risk_level ? { computed: data.risk_level, effective: data.risk_level, override: null, confirmed: null } : null)} warnings={data.warnings.filter((warning) => !warning.review_resolved).map((warning) => (warning.conflict ? { ...warning, title_de: warning.conflict.title_de } : warning))} canEdit={canEditData} onChanged={reload} />
+          </div>
           </div>
         </div>
         <dl className={`object-header-facts${fixedTerm ? " object-header-facts--three" : ""}`}>
           <div><dt>Vertragsbeginn</dt><dd>{contractStart ? <span className="fact-value"><button type="button" className="fact-link" onClick={() => (data.register_facts?.contract_start || !startEvidence ? openTarget({ tab: "register", field: "term_start_date" }) : openEvidence(startEvidence))} title={data.register_facts?.contract_start || !startEvidence ? "In den Vertragsdaten ansehen" : "Fundstelle im Dokument zeigen"}>{formatDate(contractStart)}</button><ValueOriginBadge kind={data.register_facts?.contract_start ? "system" : "extracted"} onOpenSource={!data.register_facts?.contract_start && startEvidence ? () => openEvidence(startEvidence) : null} factKey="dates.start_date" /></span> : <span className="fact-value"><Signal tone="critical" size="sm">Fehlt</Signal><button type="button" className="rg-link" onClick={() => openTarget({ tab: "register", field: "term_start_date" })} aria-label="Vertragsbeginn erfassen">Beginn erfassen</button></span>}</dd></div>
           <div><dt>Vertragsende</dt><dd>{headerEnd ? <span className="fact-value"><button type="button" className="fact-link" onClick={() => (data.register_facts?.contract_end || !endEvidence ? openTarget({ tab: "register", section: "term" }) : openEvidence(endEvidence))} title={data.register_facts?.contract_end || !endEvidence ? "Berechnung in den Vertragsdaten (Laufzeit) ansehen" : "Fundstelle im Dokument zeigen"}>{formatDate(headerEnd)}</button>{(() => { const aiEnd = !data.register_facts?.contract_end && endOrigin === "extracted" && endEvidence ? () => openEvidence(endEvidence) : null; return <><ValueOriginBadge kind={data.register_facts?.contract_end ? "calculated" : endOrigin} onOpenSource={aiEnd} factKey="dates.end_date" />{aiEnd ? null : <SourceButton evidence={data.dates.documented_end_date && !data.register_facts?.contract_end ? endEvidence : null} />}</>; })()}</span> : (openEnded ? <span className="fact-value">unbefristet</span> : <span className="fact-value"><Signal tone="critical" size="sm">Fehlt</Signal><button type="button" className="rg-link" onClick={() => openTarget({ tab: "register", section: "term" })}>Laufzeit &amp; Kündigung ergänzen</button></span>)}</dd></div>
-          {fixedTerm ? null : <div className={headerCancelBy ? undefined : "fact--alert"}><dt>Kündbar bis</dt><dd>{headerCancelBy ? <span className="fact-value"><button type="button" className="fact-link" onClick={() => setRoute("deadlines")} title="Fristen ansehen">{formatDate(headerCancelBy)}</button><ValueOriginBadge kind="calculated" /><SourceButton evidence={data.register_facts?.cancel_by ? null : cancellationEvidence} /></span> : <span className="fact-value"><Signal tone="critical" size="sm">Nicht berechenbar</Signal><button type="button" className="rg-link" onClick={() => openTarget({ tab: "register", field: "notice_period_value" })}>Kündigungsfrist erfassen</button></span>}</dd></div>}
+          {fixedTerm ? null : <div className={headerCancelBy ? undefined : "fact--alert"}><dt>Kündbar bis</dt><dd>{headerCancelBy ? <span className="fact-value"><button type="button" className="fact-link" onClick={openDeadlines} title="Fristen ansehen">{formatDate(headerCancelBy)}</button><ValueOriginBadge kind="calculated" /><SourceButton evidence={data.register_facts?.cancel_by ? null : cancellationEvidence} /></span> : <span className="fact-value"><Signal tone="critical" size="sm">Nicht berechenbar</Signal><button type="button" className="rg-link" onClick={() => openTarget({ tab: "register", field: "notice_period_value" })}>Kündigungsfrist erfassen</button></span>}</dd></div>}
           <div><dt>Jährliche Kosten</dt><dd className="num">{maintainedAnnual
             ? <span className="fact-value"><button type="button" className="fact-link" onClick={() => openTarget(FINANCE_ENTRIES_TARGET)} title="Finanzposten ansehen">{moneyLike(maintainedAnnual.amount, maintainedAnnual.currency)}</button><ValueOriginBadge kind="system" detail="Aus den gepflegten Finanzposten" /></span>
             : aiAnnual
               ? <span className="fact-value"><button type="button" className="fact-link" onClick={() => (annualCostEvidence ? openEvidence(annualCostEvidence) : setRoute("finance"))} title={annualCostEvidence ? "Fundstelle im Dokument zeigen" : "Finanzen ansehen"}>{money(data.costs.annual_recurring)}</button><ValueOriginBadge kind="extracted" detail="noch nicht in die Finanzen übernommen" onOpenSource={annualCostEvidence ? () => openEvidence(annualCostEvidence) : null} factKey="costs.annual" /><button type="button" className="rg-link" onClick={() => openTarget(FINANCE_SUGGESTIONS_TARGET)}>In Finanzen übernehmen</button></span>
               : <span className="fact-value"><Signal tone="critical" size="sm">Fehlt</Signal><button type="button" className="rg-link" onClick={() => openTarget(FINANCE_ENTRIES_TARGET)} aria-label="Jährliche Kosten erfassen">Kosten erfassen</button></span>}</dd></div>
         </dl>
-        <div className="object-header-term"><ContractTermBar start={contractStart} end={headerEnd} cancelBy={headerCancelBy} fixedTerm={fixedTerm} openEnded={openEnded} onOpen={() => setRoute("deadlines")} /></div>
+        <div className="object-header-term"><ContractTermBar start={contractStart} end={headerEnd} cancelBy={headerCancelBy} fixedTerm={fixedTerm} openEnded={openEnded} onOpen={openDeadlines} /></div>
         <div className="object-header-actions">
           {canEditData ? <button type="button" className="btn" onClick={() => setRoute("register")} title="Vertragsdaten bearbeiten"><svg className="btn-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" /></svg>Bearbeiten</button> : null}
           <button type="button" className="btn btn-ai" onClick={() => window.dispatchEvent(new Event("medflux:assistant-toggle"))}><svg className="btn-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" /></svg>KI-Assistent</button>
@@ -840,7 +871,6 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
           ]} />
         </div>
       </header>
-      <ReextractionBanner state={reextraction.state} onOpen={() => openTarget(REEXTRACTION_TARGET)} />
       <Dialog
         open={deleteDialogOpen}
         title="Vertragslöschung beantragen?"
@@ -959,6 +989,7 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
           {/* Eine Prüfung: ein Fortschritt (Felder, nicht Nachweise), eine Handlung – eigene Zeile, damit „Erneut erfassen“ immer oben rechts steht. */}
           {!reviewMode && documentTab !== "review" && documentTab !== "attachments" && documentTab !== "analysis" && fieldReview ? <div className="dw-status dw-review-row"><ReviewControl review={fieldReview} onStart={(tier) => startFieldReview(tier)} /></div> : null}
           {documentTab === "analysis" && <ReextractionPanel
+            review={fieldReview}
             loadError={reextraction.error}
             documents={data.documents}
             contractId={data.contract_id}
@@ -978,6 +1009,7 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
             contractTitle={data.contract_title}
             run={reextraction.state.run}
             proposals={reextraction.state.rows}
+            review={fieldReview}
             startKey={proposalMode.startKey}
             canDecide={Boolean(reextraction.state.can_start)}
             onShow={showProposalEvidence}
@@ -1002,8 +1034,9 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
             onShowPage={showPageQuote}
             onExit={() => setReviewMode(null)}
             onReload={reloadAfterDecision}
-            onOpenAnalysis={() => { setReviewMode(null); openTarget(REEXTRACTION_TARGET); }}
+            onOpenAnalysis={openAnalysisProposal}
             onOpenFindings={() => { setReviewMode(null); setRoute("documents", "review"); }}
+            onEditManually={(key) => { setReviewMode(null); if (key) openTarget({ tab: "register", field: key }); else setRoute("register"); }}
             viewer={(numbers) => <PdfViewer contractId={data.contract_id} orgSlug={orgSlug} documentVersionId={documentVersionId} active={Boolean(documentVersionId)} navTarget={navTarget} onPageChange={onPdfPage} markers={pageMarkers.filter((marker) => numbers.has(marker.id)).map((marker) => ({ ...marker, number: numbers.get(marker.id) ?? marker.number }))} variant="review" />}
           /> : null}
           {inDocumentWorkspace && !reviewMode && !proposalMode && <div className="dw">
@@ -1045,13 +1078,14 @@ export default function ContractWorkspace({ data, orgSlug, onReload, slots = {} 
           {documentTab === "attachments" && <ContractAttachmentsPanel contractId={data.contract_id} orgSlug={orgSlug} onAnalyzed={reload} />}
           {documentTab === "review" && <ReviewQueueNav contractId={data.contract_id} />}
           {documentTab === "review" && <div className="cw-integrated-panel"><FieldReviewOverview data={data} orgSlug={orgSlug} canReview={canReviewFacts} focusKey={reviewFocus} onReload={reloadAfterDecision}
-            onStartGuided={(tier, key) => startFieldReview(tier, key ?? null)} onShowEvidence={showFieldEvidence} onShowPage={showPageQuote} onOpenAnalysis={() => openTarget(REEXTRACTION_TARGET)} />
+            onStartGuided={(tier, key) => startFieldReview(tier, key ?? null)} onShowEvidence={showFieldEvidence} onShowPage={showPageQuote} onOpenAnalysis={openAnalysisProposal}
+            onEditManually={(key) => { if (key) openTarget({ tab: "register", field: key }); else setRoute("register"); }} />
             <CapturedSources contractId={data.contract_id} orgSlug={orgSlug} version={data} onShow={showSource} compact /></div>}
         </>}
       </div>
     </div>
       <FieldDecisionDrawer contractId={data.contract_id} orgSlug={orgSlug} review={fieldReview} factKey={fieldDrawer} canReview={canReviewFacts} onClose={() => setFieldDrawer(null)}
-        onReload={reloadAfterDecision} onShowEvidence={showFieldEvidence} onShowPage={showPageQuote} onOpenAnalysis={() => { setFieldDrawer(null); openTarget(REEXTRACTION_TARGET); }}
+        onReload={reloadAfterDecision} onShowEvidence={showFieldEvidence} onShowPage={showPageQuote} onOpenAnalysis={(proposalId) => { setFieldDrawer(null); openAnalysisProposal(proposalId); }}
         onStartGuided={(key) => startFieldReview(fieldByKey(fieldReview, key)?.tier ?? null, key)} />
     </AiReviewContext.Provider>
   );

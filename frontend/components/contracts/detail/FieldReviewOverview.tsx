@@ -4,14 +4,15 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import Dialog from "@/components/ui/Dialog";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api";
-import type { ContractDetailResponse, FieldEvidenceDto, FieldFindingDto, FieldReviewDto, FieldReviewFieldDto, FieldTier } from "@/lib/contract-detail-types";
+import type { AnalysisItemDto, ContractDetailResponse, FieldEvidenceDto, FieldFindingDto, FieldReviewDto, FieldReviewFieldDto, FieldTier } from "@/lib/contract-detail-types";
 import { decideField } from "@/lib/domain-api/contracts";
 import {
-  LEVEL_NAME, LEVEL_ORDER, decisionFields, fieldByKey, levelOf, nextDecisionInLevel, nextOpenLevel, nextOpenTier, pluralize, reviewedFields, shownValue, stageCounts, stageFindings,
+  LEVEL_NAME, LEVEL_ORDER, decisionFields, fieldByKey, levelOf, nextDecisionInLevel, nextOpenLevel, nextOpenTier, pluralize, reviewedFields, shownValue, stageAnalysis, stageCounts, stageFindings,
   type ReviewLevel,
 } from "@/lib/field-review";
 import FieldValuePanel from "./FieldValuePanel";
-import FilterSelect from "./FilterSelect";
+import FilterSelect from "@/components/ui/FilterSelect";
+import AnalysisItemPanel from "./AnalysisItemPanel";
 import FindingPanel from "./FindingPanel";
 import ReviewHeader from "./ReviewCompletion";
 import { icon } from "./ReviewParts";
@@ -22,9 +23,10 @@ const STATUS_OPTIONS: { value: StatusFilter; label: string }[] = [
   { value: "deferred", label: "Zurückgestellt" }, { value: "conflict", label: "Widerspruch" }, { value: "changed", label: "Neu zu prüfen" },
   { value: "missing", label: "Nicht gefunden" }, { value: "absent", label: "Nicht im Vertrag" }, { value: "multi", label: "Mehrere Fundstellen" },
   // Nur Weitere Informationen (Stufe Optional)
-  { value: "finding", label: "Weitere Informationen" }, { value: "linked", label: "Einer Angabe zugeordnet" }, { value: "note", label: "Im Verlauf vermerkt" }, { value: "dismissed", label: "Ausgeblendet" },
+  { value: "finding", label: "Weitere Informationen" }, { value: "linked", label: "Einer Angabe zugeordnet" }, { value: "note", label: "Als Notiz gespeichert" }, { value: "dismissed", label: "Nicht relevant" },
 ];
 const FINDING_PREFIX = "finding:";
+const ANALYSIS_PREFIX = "analysis:";
 
 function matchesStatus(field: FieldReviewFieldDto, status: StatusFilter): boolean {
   if (status === "all") return true;
@@ -32,6 +34,11 @@ function matchesStatus(field: FieldReviewFieldDto, status: StatusFilter): boolea
   if (status === "multi") return field.active_evidence_count > 1;
   if (status === "finding" || status === "linked" || status === "note" || status === "dismissed") return false;
   return field.status === status;
+}
+
+function itemMatches(item: { field?: FieldReviewFieldDto; finding?: FieldFindingDto; analysis?: AnalysisItemDto }, status: StatusFilter): boolean {
+  if (item.analysis) return status === "all" || status === "open" || status === "finding";
+  return item.field ? matchesStatus(item.field, status) : findingMatches(item.finding!, status);
 }
 
 function findingMatches(finding: FieldFindingDto, status: StatusFilter): boolean {
@@ -64,7 +71,7 @@ function confirmable(fields: FieldReviewFieldDto[]): FieldReviewFieldDto[] {
     && field.source_state === "verified" && field.active_evidence_count >= 1);
 }
 
-type Item = { key: string; number: number; label: string; field?: FieldReviewFieldDto; finding?: FieldFindingDto };
+type Item = { key: string; number: number; label: string; field?: FieldReviewFieldDto; finding?: FieldFindingDto; analysis?: AnalysisItemDto };
 
 /**
  * Dokumente → Prüfung: dieselben Karten wie in der geführten Prüfung, aber ohne das Dokument daneben. Links Pflicht und
@@ -72,7 +79,7 @@ type Item = { key: string; number: number; label: string; field?: FieldReviewFie
  * rechts die Karte der gewählten Angabe mit Weiter und Pfeilen. Gezählt werden Angaben, nicht Belege.
  */
 export default function FieldReviewOverview({
-  data, orgSlug, canReview, focusKey, onReload, onStartGuided, onShowEvidence, onShowPage, onOpenAnalysis,
+  data, orgSlug, canReview, focusKey, onReload, onStartGuided, onShowEvidence, onShowPage, onOpenAnalysis, onEditManually,
 }: {
   data: ContractDetailResponse;
   orgSlug: string;
@@ -83,7 +90,9 @@ export default function FieldReviewOverview({
   onStartGuided: (tier: FieldTier, key?: string | null) => void;
   onShowEvidence: (evidence: FieldEvidenceDto) => void;
   onShowPage: (page: number | null, quote: string | null) => void;
-  onOpenAnalysis?: () => void;
+  onOpenAnalysis?: (proposalId?: string | null) => void;
+  /** „Selbst erfassen“ bei einem Analyse-Vorschlag: Feld in den Vertragsdaten öffnen. */
+  onEditManually?: (registerKey?: string) => void;
 }) {
   const toast = useToast();
   const [live, setLive] = useState<FieldReviewDto | null | undefined>(data.field_review);
@@ -112,19 +121,20 @@ export default function FieldReviewOverview({
   const stageItems: Item[] = useMemo(() => {
     const fields: Item[] = reviewedFields(review, level).map((field) => ({ key: field.fact_key, number: 0, label: field.label, field }));
     const findings: Item[] = stageFindings(review, level).map((finding) => ({ key: `${FINDING_PREFIX}${finding.finding_key}`, number: 0, label: finding.label, finding }));
-    return [...fields, ...findings].map((item, index) => ({ ...item, number: index + 1 }));
+    const analysis: Item[] = stageAnalysis(review, level).map((entry) => ({ key: `${ANALYSIS_PREFIX}${entry.key}`, number: 0, label: entry.label, analysis: entry }));
+    return [...fields, ...findings, ...analysis].map((item, index) => ({ ...item, number: index + 1 }));
   }, [review, level]);
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase("de-DE");
     return stageItems.filter((item) => {
       if (item.key === selected) return true;
-      const text = item.field ? `${item.label} ${item.field.current ?? ""}` : `${item.label} ${item.finding?.snippet ?? ""}`;
+      const text = item.field ? `${item.label} ${item.field.current ?? ""}` : item.analysis ? `${item.label} ${item.analysis.proposed ?? ""}` : `${item.label} ${item.finding?.snippet ?? ""}`;
       if (needle && !text.toLocaleLowerCase("de-DE").includes(needle)) return false;
-      return item.field ? matchesStatus(item.field, status) : findingMatches(item.finding!, status);
+      return itemMatches(item, status);
     });
   }, [stageItems, query, status, selected]);
   const effectiveKey = selected && visible.some((item) => item.key === selected) ? selected
-    : (visible.find((item) => item.field?.decision_needed || (item.finding && item.finding.decision === null)) ?? visible[0])?.key ?? null;
+    : (visible.find((item) => item.field?.decision_needed || item.analysis || (item.finding && item.finding.decision === null)) ?? visible[0])?.key ?? null;
 
   if (!review) return <section className="detail-card frv" aria-label="Prüfung"><h2>Prüfung</h2><p className="fd-muted">Für diesen Vertrag liegt noch keine Prüfung vor.</p></section>;
 
@@ -132,7 +142,7 @@ export default function FieldReviewOverview({
   const easyAll = confirmable(stageItems.flatMap((item) => (item.field ? [item.field] : [])));
   const counts = Object.fromEntries(LEVEL_ORDER.map((item) => [item, stageCounts(review, item)])) as Record<ReviewLevel, ReturnType<typeof stageCounts>>;
   const filtered = status !== "all" || query.trim() !== "";
-  const statusCount = (value: StatusFilter) => stageItems.filter((item) => (item.field ? matchesStatus(item.field, value) : findingMatches(item.finding!, value))).length;
+  const statusCount = (value: StatusFilter) => stageItems.filter((item) => itemMatches(item, value)).length;
   const statusLead: Record<StatusFilter, ReactNode> = { all: null, open: CIRCLE, decided: CHECK, deferred: CLOCK, conflict: WARN, changed: WARN, missing: WARN, absent: CHECK, multi: DOCS, finding: DOCS, linked: CHECK, note: CHECK, dismissed: CLOCK };
   const statusOptions = STATUS_OPTIONS.filter((option) => option.value === "all" || option.value === "open" || option.value === "decided" || statusCount(option.value) > 0 || option.value === status)
     .map((option) => ({ value: option.value, label: option.label, count: statusCount(option.value), lead: statusLead[option.value] }));
@@ -235,7 +245,7 @@ export default function FieldReviewOverview({
               <span className="frv-nav-num">{item.number}</span>
               <span className="frv-nav-text">
                 <span className="frv-nav-label">{item.label}</span>
-                <span className="frv-nav-meta">{item.field ? (shownValue(review, item.field.fact_key, item.field.current) ?? "nicht gefunden") : "Weitere Information"}</span>
+                <span className="frv-nav-meta">{item.field ? (shownValue(review, item.field.fact_key, item.field.current) ?? "nicht gefunden") : item.analysis ? (item.analysis.proposed ?? "Aus der Analyse") : "Weitere Information"}</span>
               </span>
               <span role="img" aria-label={item.field ? item.field.status_label : item.finding?.decision ? "Entschieden" : "Offen"}>{item.field ? mark(item.field) : item.finding?.decision ? CHECK : CIRCLE}</span>
             </button>
@@ -244,8 +254,20 @@ export default function FieldReviewOverview({
       </nav>
       <div className="frv-detail frv-panel" role="region" aria-label="Aktuelle Angabe">
         {!current ? <p className="fd-muted frv-empty">{status === "open" ? "Nichts offen in dieser Auswahl." : "Keine Angaben in dieser Auswahl."}</p>
+          : current.analysis
+            ? <AnalysisItemPanel key={`${current.analysis.run_id}|${current.analysis.key}`} contractId={data.contract_id} orgSlug={orgSlug} item={current.analysis} canReview={canReview} headingRef={headingRef}
+              position={panelPosition} nextLabel={nextLabel} onPrev={() => step(-1)} onNext={() => step(1)} onShowPage={onShowPage}
+              onEditManually={onEditManually}
+              onDecided={(detail) => {
+                onReload();
+                if (detail?.field_review) {
+                  setLive(detail.field_review);
+                  const next = stageAnalysis(detail.field_review, level)[0];
+                  if (next) setSelected(`${ANALYSIS_PREFIX}${next.key}`);
+                }
+              }} />
           : current.finding
-            ? <FindingPanel key={current.finding.finding_key} contractId={data.contract_id} orgSlug={orgSlug} finding={current.finding} review={review} canReview={canReview} headingRef={headingRef}
+            ? <FindingPanel key={current.finding.finding_key} contractId={data.contract_id} orgSlug={orgSlug} finding={current.finding} review={review} partner={data.partner ?? null} canReview={canReview} headingRef={headingRef}
               position={panelPosition} nextLabel={nextLabel} onPrev={() => step(-1)} onNext={() => step(1)} onShowPage={onShowPage}
               onDecided={(decision, targetKey) => {
                 onReload();

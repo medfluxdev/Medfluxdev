@@ -6090,3 +6090,12 @@ Ziel: der Reiter beantwortet (1) was zu entscheiden ist, (2) was ansteht und wer
 - **Filter:** Suche, Status (Alle, Offen, Entschieden, Zurückgestellt, Widerspruch/geändert, Nicht gefunden), Priorität (Alle, Wesentlich, Weitere wichtige, Optional), Ansicht **Übersicht | Einzelprüfung**; Chips mit ×, „Zurücksetzen“, „N Angaben“. Standard: offene Angaben.
 - **Gemeinsame Bestätigung:** Hinweisband „N Angaben für gemeinsame Bestätigung verfügbar“ → „N Angaben ansehen →“ öffnet eine Liste mit den Werten zum gezielten Auswählen; nur eindeutige, genau belegte, unstrittige Angaben.
 - **Tests:** Frontend 522 grün, lint/stylelint sauber. Sicht im Browser nicht geprüft (Erweiterung nicht erreichbar).
+
+### Nachtrag 2026-12-26 – Prüfung, Lieferantendaten, klassische Darstellung, Datumsfelder
+
+- **Status:** abgeschlossen (Branch `design/analysen`).
+- **Neu:** offene Analyse-Vorschläge ohne eigene Prüf-Angabe als Schritte der Stufe Optional; Funde als Notiz speichern oder beim Lieferanten ergänzen; von Hand eingetragene Kosten mit Netto/Brutto als Finanzeintrag; USt-IdNr., Postfach, Telefon, Fax, Internet aus dem Dokumenttext; Darstellungsart „Klassisch“; Datumsfeld `TT.MM.JJJJ` (`DateInput`); einheitliches `FilterSelect`; `GET /api/register/review-queue` für „Mein Tag“.
+- **Behoben:** ungültiges Datum leerte beim Speichern den bisherigen Wert (Vertragsdaten, Gerät); „Mein Tag“ zählte höchstens 5 Verträge zur Prüfung; eine verworfene oder wieder geöffnete Prüfung des Vertragspartners galt weiter; `_latest_fact_reviews` las ohne Reihenfolge.
+- **Tests:** Backend 1796 bestanden, 3 übersprungen (Wegwerf-Container); Frontend `npm run verify` 585 Tests und Build. Im Browser nicht geprüft.
+- **Offen:** `docker-compose.yml` bindet das Volume für `postgres:18` am alten Pfad ein (Container startet nicht); `CLAUDE.md` beschreibt die neuen Teile noch nicht.
+- **Nächster Schritt:** Benachrichtigungs-Zentrale neu gestalten, danach das Kontomenü.

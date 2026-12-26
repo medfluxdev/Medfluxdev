@@ -1,5 +1,6 @@
 "use client";
 
+import DateInput from "@/components/ui/DateInput";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { formatDate } from "@/lib/format";
@@ -72,8 +73,8 @@ export default function NotificationSettingsPanel() {
       <h3>Abwesenheit eintragen</h3>
       <form className="rg-form-grid" onSubmit={(event) => { event.preventDefault(); void run(() => createDeputy(organizationSlug, { deputy_account_id: form.deputy_account_id || settings.default_deputy_account_id || "", valid_from: form.valid_from, valid_to: form.valid_to }), (value) => { setDeputies(value.items); setForm({ deputy_account_id: "", valid_from: "", valid_to: "" }); }, "Vertretung eingetragen."); }}>
         <label>Vertretung<select value={form.deputy_account_id || settings.default_deputy_account_id || ""} onChange={(event) => setForm((current) => ({ ...current, deputy_account_id: event.target.value }))} required><option value="">Bitte auswählen</option>{people.map((item) => <option key={item.id} value={item.id}>{item.display_name}</option>)}</select></label>
-        <label>Von<input type="date" required value={form.valid_from} onChange={(event) => setForm((current) => ({ ...current, valid_from: event.target.value }))} /></label>
-        <label>Bis<input type="date" required min={form.valid_from || undefined} value={form.valid_to} onChange={(event) => setForm((current) => ({ ...current, valid_to: event.target.value }))} /></label>
+        <label>Von<DateInput  required value={form.valid_from} onChange={(event) => setForm((current) => ({ ...current, valid_from: event.target.value }))} /></label>
+        <label>Bis<DateInput  required min={form.valid_from || undefined} value={form.valid_to} onChange={(event) => setForm((current) => ({ ...current, valid_to: event.target.value }))} /></label>
         <button type="submit" className="btn btn-primary" disabled={busy}>Eintragen</button>
       </form>
     </> : null}

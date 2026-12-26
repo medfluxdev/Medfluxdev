@@ -31,6 +31,7 @@ from sqlalchemy.orm import Session
 
 from app.contracts.review.events import EXCLUSION_REASONS, ReviewEvents, load_events
 from app.contracts.review.field_spec import (
+    PARTNER_FIELDS,
     CARD_LABELS,
     CONTACT_FINDINGS,
     TIER_ESSENTIAL,
@@ -297,6 +298,40 @@ _PROPOSAL_TARGET = {
 }
 
 
+def _register_keys(field_key: str) -> tuple[str, ...]:
+    from app.reextract import facts
+
+    return facts.REGISTER_KEYS.get(field_key, ())
+
+
+def _analysis_items(proposals: list[tuple]) -> list[dict]:
+    """Offene Analyse-Vorschläge, die keiner Prüf-Angabe zugeordnet sind (je Schlüssel der neueste Lauf)."""
+    seen: set[str] = set()
+    out: list[dict] = []
+    for proposal, run in proposals:
+        if proposal.field_key in _PROPOSAL_TARGET or proposal.field_key in seen:
+            continue
+        seen.add(proposal.field_key)
+        evidence = _detail(proposal.new_evidence)
+        first = next((row for row in evidence if row.get("page") is not None), evidence[0] if evidence else {})
+        out.append({
+            "key": proposal.field_key,
+            "label": proposal.label,
+            "section": proposal.section,
+            "kind": proposal.kind,
+            "current": proposal.old_display,
+            "proposed": proposal.new_display,
+            "confidence": proposal.confidence,
+            "page": first.get("page"),
+            "quote": first.get("quote"),
+            "run_id": str(run.id),
+            "run_number": run.number,
+            "register_keys": list(_register_keys(proposal.field_key)),
+        })
+    out.sort(key=lambda item: (item["section"], item["label"]))
+    return out
+
+
 def _build_candidates(
     state: dict, evidence: list[dict], conflicts: list[dict], proposals: list[tuple], linked_findings: list[dict],
 ) -> list[dict]:
@@ -451,6 +486,8 @@ def _findings(states: list[dict], events: ReviewEvents, evidence_index: dict[str
             "evidence_ids": [item.get("evidence_id") for item in state.get("linked_evidence") or []],
             "decision": decision,
             "target_fact_key": (last.payload or {}).get("target_fact_key") if decision == "linked" else None,
+            "target_partner": (last.payload or {}).get("target_partner") if decision == "linked" else None,
+            "partner_field": PARTNER_FIELDS.get(base, (None, None))[0],
             "note": last.note if decision == "note" else None,
             "decided_by": last.actor_name if last is not None else None,
             "decided_at": last.created_at.isoformat() if last is not None else None,
@@ -460,6 +497,42 @@ def _findings(states: list[dict], events: ReviewEvents, evidence_index: dict[str
         })
     out.sort(key=lambda item: (item["decision"] is not None, item["label"]))
     return out
+
+
+_GROUP_CARD = {"sla": "services", "scope": "services", "services": "services", "costs": "cost", "payment": "cost",
+               "dates": "term", "termination": "term", "equipment": "device", "identity_equipment": "device", "identity": "partner"}
+
+
+def _stems(text: Optional[str]) -> set[str]:
+    words = re.findall(r"[a-zäöüß0-9]+", (text or "").lower())
+    return {word[:5] for word in words if len(word) >= 4}
+
+
+def suggest_targets(finding: dict, fields: list[dict], limit: int = 3) -> list[dict]:
+    """Die wahrscheinlichsten Angaben für eine Weitere Information (nur Vorschläge, nie automatisch zugeordnet).
+
+    Rangfolge: gleiche Quelle, gemeinsame Wortstämme von Titel/Zitat und Angabe, gleiche Karte. Ohne Treffer: leer.
+    """
+    source = finding["source_field"]
+    words = _stems(finding.get("label")) | _stems(finding.get("snippet"))
+    card = _GROUP_CARD.get(source.split(".")[0])
+    scored = []
+    for field in fields:
+        if field["kind"] != "extracted":
+            continue
+        key = field["fact_key"]
+        score = 0
+        if key == source or source.startswith(f"{key}.") or key.startswith(f"{source}."):
+            score += 10
+        overlap = len(words & (_stems(field["label"]) | _stems(key.replace("_", " ").replace(".", " "))))
+        score += 4 * overlap
+        if score and card and field["card"] == card:
+            score += 1
+        if score >= 4:
+            scored.append((score, field))
+    scored.sort(key=lambda item: -item[0])
+    return [{"fact_key": f["fact_key"], "label": f["label"], "card_label": f["card_label"], "current": f["current"], "present": f["present"]}
+            for _, f in scored[:limit]]
 
 
 def build_field_review(session: Session, *, contract_id, data: dict, states: list[dict], events: Optional[ReviewEvents] = None) -> dict:
@@ -571,8 +644,12 @@ def build_field_review(session: Session, *, contract_id, data: dict, states: lis
             "conflicts": len([f for f in group if f["status"] in ("conflict", "changed")]),
             "deferred": len([f for f in group if f["status"] == "deferred"]),
         })
+    for finding in findings:
+        # Kontaktdaten gehören zum Lieferanten, nicht in ein Vertragsfeld.
+        finding["suggestions"] = [] if finding["contact"] else suggest_targets(finding, fields)
     essential = stages[0]
     open_findings = [f for f in findings if f["decision"] is None]
+    analysis_items = _analysis_items(proposals)
     return {
         "stages": stages,
         "essential_complete": essential["total"] > 0 and essential["open"] == 0,
@@ -581,6 +658,10 @@ def build_field_review(session: Session, *, contract_id, data: dict, states: lis
         "fields": fields,
         "findings": findings,
         # Weitere Informationen sind kein Pflichtpunkt: eigene Zahl, nie Teil der Prüfzähler.
+        # Offene Vorschläge der letzten Analyse ohne eigene Prüf-Angabe (z. B. Service-E-Mail, Kundennummer, Leistungen):
+        # Schritte der Stufe Optional, damit Analyse und Prüfung denselben Stand zeigen.
+        "analysis_items": analysis_items,
+        "analysis_open": len(analysis_items),
         "findings_open": len(open_findings),
         "findings_consequential": len([f for f in open_findings if f["consequential"]]),
         "exclusion_reasons": [{"key": key, "label": label} for key, label in EXCLUSION_REASONS.items()],

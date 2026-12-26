@@ -54,6 +54,8 @@ export interface Proposal {
   /** Von Hand gepflegt und geschützt: kein Vorschlag, gilt als unverändert. */
   protected: boolean;
   current: string | null;
+  /** Was jetzt gespeichert ist (nach der Entscheidung): übernommen = neu, sonst bisher; Selbst erfasst = null. */
+  stored?: string | null;
   proposed: string | null;
   confidence: number | null;
   evidence: ProposalEvidence[];

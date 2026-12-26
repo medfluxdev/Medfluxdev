@@ -94,7 +94,7 @@ describe("Termine eines Vertrags", () => {
     await user.click(screen.getByRole("button", { name: "Termin hinzufügen" }));
     const form = screen.getByRole("form", { name: "Neuer Termin" });
     await user.type(within(form).getByLabelText("Bezeichnung *"), "Wartungsprotokoll anfordern");
-    await user.type(within(form).getByLabelText("Fällig am *"), "2026-11-15");
+    await user.type(within(form).getByLabelText("Fällig am *"), "15.11.2026");
     await waitFor(() => expect(within(within(form).getByLabelText("Zuständig")).getByRole("option", { name: "Vertretung" })).toBeInTheDocument());
     await user.selectOptions(within(form).getByLabelText("Zuständig"), "u-2");
     await user.click(within(form).getByLabelText("Kalendereinladung (ICS)"));

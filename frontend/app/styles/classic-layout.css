@@ -1,0 +1,166 @@
+/*
+ * MedFlux – Darstellungsart „Klassisch“, Teil 2: andere Bauweise statt nur andere Farben.
+ * Leitbild: ein Büro-Programm bzw. ein bedrucktes Formular. Weißes Blatt, schwarze Schrift,
+ * Überschriften mit Linie statt Karten, Beschriftung und Wert in einer Zeile, Tabellen als Hauptdarstellung.
+ * Gilt nur mit data-style="classic" am <html>. Wird nach classic.css geladen.
+ */
+
+:root[data-style="classic"] {
+  /* ruhigere, kleinere Schrift wie in Fachprogrammen */
+  --text-caption: 0.75rem;
+  --text-small: 0.8125rem;
+  --text-ui: 0.875rem;
+  --text-body: 0.875rem;
+  --text-title-s: 0.9375rem;
+  --text-title-m: 1rem;
+  --text-title-l: 1.25rem;
+  --text-display: 1.375rem;
+  --text-kpi: 1.125rem;
+  --space-5: 0.875rem;
+  --space-6: 1rem;
+  --space-8: 1.5rem;
+
+  /* weißes Blatt, schwarze Schrift */
+  --color-bg: var(--neutral-0);
+  --color-surface: var(--neutral-0);
+  --color-text: var(--neutral-900);
+  --color-border: var(--color-border-strong);
+
+  /* Hinweisfarben: nur Schrift, keine farbigen Flächen; KI = normale Schrift */
+  --color-success-bg: transparent;
+  --color-warning-bg: transparent;
+  --color-danger-bg: transparent;
+  --color-info-bg: transparent;
+  --color-neutral-bg: transparent;
+  --color-ai: var(--color-text);
+  --color-ai-bg: transparent;
+  --color-ai-border: var(--color-border-strong);
+  --color-success: var(--color-text);
+  --color-info: var(--color-text);
+  --color-highlight-from: var(--color-surface);
+  --color-highlight-to: var(--color-surface);
+}
+
+/* Hintergrund ohne Flecken oder Verläufe */
+:root[data-style="classic"] body { background: var(--color-bg); color: var(--color-text); }
+
+/* ---------- Rahmen: schlichte Menüliste links ---------- */
+:root[data-style="classic"] .shell-nav { padding: var(--space-2) 0; }
+:root[data-style="classic"] .shell-nav-label { margin-top: var(--space-2); padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--color-border-subtle); color: var(--color-text); letter-spacing: 0; text-transform: none; font-weight: var(--weight-semibold); }
+:root[data-style="classic"] .shell-nav ul { gap: 0; }
+:root[data-style="classic"] .shell-nav-item { padding: 0 var(--space-3) 0 var(--space-4); color: var(--color-text); }
+:root[data-style="classic"] .shell-nav-item:hover { background: var(--color-surface-muted); }
+:root[data-style="classic"] .shell-sidebar-foot { background: var(--color-surface-subtle); }
+
+/* ---------- Karten und Kacheln werden zu Abschnitten mit Linie ---------- */
+:root[data-style="classic"] .card,
+:root[data-style="classic"] .panel,
+:root[data-style="classic"] .my-card,
+:root[data-style="classic"] .my-day-card,
+:root[data-style="classic"] .cw-section,
+:root[data-style="classic"] .cw-info-card,
+:root[data-style="classic"] .cw-equipment-card,
+:root[data-style="classic"] .cw-service-item,
+:root[data-style="classic"] .kpi,
+:root[data-style="classic"] .collapsible,
+:root[data-style="classic"] .detail-card,
+:root[data-style="classic"] .fr-review-summary,
+:root[data-style="classic"] .fr-source-block {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-style="classic"] .cw-section,
+:root[data-style="classic"] .collapsible,
+:root[data-style="classic"] .card-pad,
+:root[data-style="classic"] .panel { padding: var(--space-2) 0 var(--space-3); }
+:root[data-style="classic"] .collapsible > .collapsible-head,
+:root[data-style="classic"] .cw-section-head {
+  padding: var(--space-1) 0;
+  margin-bottom: var(--space-3);
+  border-bottom: 2px solid var(--color-text);
+  background: transparent;
+}
+:root[data-style="classic"] .cw-section-head h2,
+:root[data-style="classic"] .collapsible-head h2,
+:root[data-style="classic"] .card-title { font-size: var(--text-title-s); font-weight: var(--weight-bold); text-transform: none; }
+:root[data-style="classic"] .cw-section-head p,
+:root[data-style="classic"] .section-head p { display: none; }
+:root[data-style="classic"] .collapsible.is-collapsed > .collapsible-head { border-bottom: 1px solid var(--color-border); }
+
+/* Kennzahlen als Zeile „Beschriftung: Wert“ */
+:root[data-style="classic"] .kpi { display: flex; align-items: baseline; gap: var(--space-2); padding: var(--space-1) 0; }
+:root[data-style="classic"] .kpi-top { display: contents; }
+:root[data-style="classic"] .kpi-value { font-size: var(--text-body); font-weight: var(--weight-bold); letter-spacing: 0; }
+:root[data-style="classic"] .kpi-label::after { content: ":"; }
+:root[data-style="classic"] .my-figures { grid-template-columns: 1fr; }
+:root[data-style="classic"] .my-figure { padding: var(--space-1) 0; }
+:root[data-style="classic"] .my-figure-value { font-size: var(--text-body); }
+
+/* Mein Tag: die drei farbigen Spalten werden eine einfache Liste */
+:root[data-style="classic"] .my-board-cols { grid-template-columns: 1fr; gap: var(--space-3); }
+:root[data-style="classic"] .my-col { border: 0; background: transparent; padding: 0; }
+:root[data-style="classic"] .my-col-head { padding: var(--space-1) 0; background: transparent; border-bottom: 2px solid var(--color-text); font-size: var(--text-title-s); }
+:root[data-style="classic"] .my-col-dot { display: none; }
+:root[data-style="classic"] .my-col-count { border-radius: 0; background: transparent; color: var(--color-text); }
+:root[data-style="classic"] .my-todo-row { padding: var(--space-1) var(--space-2); grid-template-columns: minmax(0, 1fr) auto; }
+:root[data-style="classic"] .my-todo-word { color: var(--color-text); font-weight: var(--weight-bold); }
+:root[data-style="classic"] .my-day-badge,
+:root[data-style="classic"] .my-notice-state { border-radius: 0; background: transparent; }
+:root[data-style="classic"] .my-dates-tile { border: 0; background: transparent; width: auto; }
+
+/* ---------- Reiter wie Karteikarten ---------- */
+:root[data-style="classic"] .my-day-tabs,
+:root[data-style="classic"] [role="tablist"] { gap: 2px; border-bottom: 1px solid var(--color-border); }
+:root[data-style="classic"] [role="tab"] {
+  border: 1px solid var(--color-border);
+  border-bottom: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  box-shadow: none;
+  font-weight: var(--weight-regular);
+}
+:root[data-style="classic"] [role="tab"][aria-selected="true"] {
+  position: relative;
+  top: 1px;
+  background: var(--color-surface);
+  font-weight: var(--weight-bold);
+}
+
+/* ---------- Bedienelemente ---------- */
+:root[data-style="classic"] .btn {
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-muted);
+  color: var(--color-text);
+  box-shadow: none;
+}
+:root[data-style="classic"] .btn:hover { background: var(--color-border-subtle); }
+:root[data-style="classic"] .btn-primary { border-color: var(--color-text); background: var(--color-surface-muted); color: var(--color-text); }
+:root[data-style="classic"] .btn-ghost { border-color: transparent; background: transparent; color: var(--color-link); text-decoration: underline; }
+:root[data-style="classic"] input,
+:root[data-style="classic"] select,
+:root[data-style="classic"] textarea { border-radius: var(--radius-sm); background: var(--color-surface); box-shadow: none; }
+
+/* Formulare und Angaben: eine Spalte, Beschriftung und Wert in einer Zeile */
+:root[data-style="classic"] .form-grid { grid-template-columns: 1fr; gap: var(--space-2); }
+:root[data-style="classic"] .cw-definition-grid { grid-template-columns: 1fr; }
+:root[data-style="classic"] .cw-definition-grid div { padding: var(--space-1) 0; }
+:root[data-style="classic"] .cw-definition-grid dd { font-weight: var(--weight-regular); }
+:root[data-style="classic"] .cw-two-col,
+:root[data-style="classic"] .cw-service-grid { grid-template-columns: 1fr; }
+
+/* Plaketten und Hinweise: Rahmen und Wort statt Farbfläche */
+:root[data-style="classic"] .badge,
+:root[data-style="classic"] .status-badge,
+:root[data-style="classic"] .cw-badge,
+:root[data-style="classic"] .alert,
+:root[data-style="classic"] .toast { border-color: var(--color-border-strong); background: transparent; color: var(--color-text); }
+:root[data-style="classic"] .alert-icon,
+:root[data-style="classic"] .toast-icon { display: none; }
+:root[data-style="classic"] .alert--critical,
+:root[data-style="classic"] .toast--error { border-left: 3px solid var(--color-danger); }
+
+/* Seitenkopf: nur eine Linie darunter */
+:root[data-style="classic"] .page-header { background: transparent; border-bottom: 1px solid var(--color-border); box-shadow: none; }

@@ -31,7 +31,12 @@ function routes(options: { deadlines?: unknown[]; renewals?: unknown[]; insights
       totals: { contracts: 3, running: 3, annual_cost: "2400000.00", cost_current_year: "1.00", income_current_year: "0.00" },
       insights: options.insights ?? [],
     });
-    if (path.startsWith("/api/register/grid")) return Promise.resolve({ total: options.review ?? 0, items: [], groups: [], totals: { count: 0, sums: {} } });
+    if (path.startsWith("/api/register/review-queue")) return Promise.resolve({
+      items: Array.from({ length: options.review ?? 0 }, (_, index) => ({ contract_id: `c-${index + 1}`, register_number: `00000${index + 1}`, short_description: "Wartung", required_open: 2 })),
+      total: options.review ?? 0,
+      complete: true,
+    });
+    if (path.startsWith("/api/register/grid")) return Promise.resolve({ total: 0, items: [], groups: [], totals: { count: 0, sums: {} } });
     return Promise.resolve({});
   };
 }
@@ -192,23 +197,22 @@ describe("Mein Tag (v5)", () => {
     const urgent = screen.getByRole("region", { name: /Dringend/ });
     expect(within(urgent).getByRole("link", { name: /Öffnen/ })).toHaveAttribute("href", "/contracts/c-1?tab=deadlines");
     const review = screen.getByRole("region", { name: /Zur Prüfung/ });
-    expect(within(review).getByText("1 Vertrag wartet auf Ihre Prüfung")).toBeInTheDocument();
+    expect(within(review).getByText("2 Pflichtangaben warten auf Ihre Entscheidung")).toBeInTheDocument();
     const data = screen.getByRole("region", { name: /Daten ergänzen/ });
     expect(within(data).getAllByRole("link")).toHaveLength(2);
     expect(screen.getByText("Hinweise können denselben Vertrag betreffen.")).toBeInTheDocument();
   });
 
-  it("Zur Prüfung nennt die Verträge und wie viele wesentliche Entscheidungen warten – Klick führt zur Prüfung", async () => {
+  it("Zur Prüfung nennt die Verträge und wie viele Pflichtangaben warten – Klick führt zur Prüfung", async () => {
     apiGetMock.mockImplementation((path: string) => {
-      if (path.startsWith("/api/contracts/c-3")) return Promise.resolve({ field_review: { essential_open: 5 } });
-      if (path.startsWith("/api/register/grid") && path.includes("review_pending")) return Promise.resolve({ total: 4, items: [{ contract_id: "c-3", values: { register_number: "000003", short_description: "Wartung OEC" }, group: [] }], groups: [], totals: { count: 1, sums: {} } });
-      return routes({ review: 4 })(path);
+      if (path.startsWith("/api/register/review-queue")) return Promise.resolve({ items: [{ contract_id: "c-3", register_number: "000003", short_description: "Wartung OEC", required_open: 5 }], total: 4, complete: false });
+      return routes({})(path);
     });
     render(<MyDay organizationSlug="test-klinik" />);
     const review = await screen.findByRole("region", { name: /Zur Prüfung/ });
-    expect(await within(review).findByText("5 wesentliche Entscheidungen warten")).toBeInTheDocument();
+    expect(await within(review).findByText("5 Pflichtangaben warten auf Ihre Entscheidung")).toBeInTheDocument();
     expect(within(review).getByText("000003 · Wartung OEC")).toBeInTheDocument();
-    expect(within(review).getByRole("link", { name: /Wesentliche Angaben prüfen/ })).toHaveAttribute("href", "/contracts/c-3?tab=documents&subtab=review");
-    expect(within(review).getByRole("link", { name: /und 3 weitere Verträge/ })).toHaveAttribute("href", "/register?ansicht=review");
+    expect(within(review).getByRole("link", { name: /Pflichtangaben prüfen/ })).toHaveAttribute("href", "/contracts/c-3?tab=documents&subtab=review");
+    expect(within(review).getByRole("link", { name: /weitere Verträge/ })).toHaveAttribute("href", "/register?ansicht=review");
   });
 });

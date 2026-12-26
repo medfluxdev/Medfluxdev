@@ -23,6 +23,7 @@ from app.core.scope_context import current_scope_context
 from app.database.models import Contract
 from app.database.models.activity_log import ActivityLog
 from app.database.models.organization import Organization
+from app.database.models.reextraction import ContractReextraction, ContractReextractionProposal
 from app.database.scope_queries import intersect_ids, scoped_contract_ids
 from app.database.session import create_session
 from app.demo.workspace import workspace_contract_ids
@@ -177,6 +178,70 @@ def get_counts(request: Request, organization_slug: str):
             "review": sum(1 for row in active if row.values["review_pending"]),
             "archive": len(archived),
         }
+    finally:
+        session.close()
+
+
+# Zahl der Verträge, die für „Zur Prüfung“ (Mein Tag) höchstens geprüft werden: je Vertrag wird die Feldprüfung gebaut.
+REVIEW_QUEUE_SCAN = 40
+
+
+@router.get("/api/register/review-queue")
+def get_review_queue(request: Request, organization_slug: str, limit: int = 5):
+    """Verträge mit offenen Pflichtangaben der Prüfung – dieselben Zahlen wie im Vertragskopf.
+
+    Untersucht werden nur Verträge mit offener Prüfung oder offenen Analyse-Vorschlägen, höchstens
+    `REVIEW_QUEUE_SCAN`. `total` zählt alle davon mit offenen Pflichtangaben (nicht nur die gezeigten);
+    `complete` sagt ehrlich, ob alle infrage kommenden Verträge untersucht wurden.
+    """
+    from app.contracts.detail.service import build_contract_detail
+    from app.contracts.review.service import review_detail_response
+
+    actor = current_actor(request, organization_slug)
+    require(actor, "contract.review")
+    limit = min(max(limit, 1), 20)
+    as_of = today_local()
+    session = create_session()
+    try:
+        with_proposals = set(session.scalars(
+            select(ContractReextraction.contract_id)
+            .join(ContractReextractionProposal, ContractReextractionProposal.run_id == ContractReextraction.id)
+            .where(
+                ContractReextraction.organization_id == actor.organization_id,
+                ContractReextraction.status == "ready",
+                ContractReextractionProposal.decision == "pending",
+                ContractReextractionProposal.kind != "unchanged",
+            )
+        ))
+        rows = [
+            row for row in visible_rows(cached_rows(session, actor.organization_id, as_of), _visible(session, actor))
+            if row.values["business_status"] not in ("geloescht", "beendet")
+            and (row.values["review_pending"] or row.contract_id in with_proposals)
+        ]
+        rows.sort(key=lambda row: str(row.values["register_number"] or ""))
+        items: list[dict] = []
+        total = 0
+        for row in rows[:REVIEW_QUEUE_SCAN]:
+            data = build_contract_detail(session, organization_id=actor.organization_id, contract_id=row.contract_id)
+            if data is None:
+                continue
+            review = review_detail_response(session, organization_id=actor.organization_id, contract_id=row.contract_id, data=data).get("field_review")
+            if not review:
+                continue
+            stages = review.get("stages") or []
+            required_open = sum(stage["open"] for stage in stages if stage["tier"] == "essential")
+            if required_open == 0:
+                continue
+            total += 1
+            if len(items) >= limit:
+                continue
+            items.append({
+                "contract_id": str(row.contract_id),
+                "register_number": row.values["register_number"],
+                "short_description": row.values["display_title"],
+                "required_open": required_open,
+            })
+        return {"items": items, "total": total, "complete": len(rows) <= REVIEW_QUEUE_SCAN}
     finally:
         session.close()
 
@@ -421,7 +486,7 @@ def get_renewals(request: Request, organization_slug: str, days: int = 120):
     session = create_session()
     try:
         rows, _ = _rows(session, actor, GridSpec(), as_of)
-        upcoming = upcoming_renewals(rows, as_of, min(max(days, 1), 730))
+        upcoming = upcoming_renewals(rows, as_of, 0 if days <= 0 else min(days, 730))
         decisions = decision_summary(session, [row.contract_id for row in upcoming])
         return {
             "as_of": as_of.isoformat(),

@@ -99,6 +99,32 @@ def _union_regions(boxes: list[BoundingRegion]) -> BoundingRegion:
     )
 
 
+def _alnum_index(text: str) -> tuple[str, list[int]]:
+    """Nur Buchstaben und Ziffern (kleingeschrieben) samt Position jedes Zeichens im Originaltext."""
+    chars: list[str] = []
+    positions: list[int] = []
+    for index, char in enumerate(text):
+        if char.isalnum():
+            for folded in char.casefold():
+                chars.append(folded)
+                positions.append(index)
+    return "".join(chars), positions
+
+
+def _find_alnum(text: str, snippet: str) -> Optional[tuple[int, int, bool]]:
+    """Stelle des Zitats im Seitentext, unabhängig von Leerzeichen und Satzzeichen: (Anfang, Länge, eindeutig)."""
+    needle, _ = _alnum_index(snippet)
+    if len(needle) < 6:
+        return None
+    haystack, positions = _alnum_index(text)
+    start = haystack.find(needle)
+    if start < 0:
+        return None
+    end = start + len(needle) - 1
+    offset = positions[start]
+    return offset, positions[end] + 1 - offset, haystack.count(needle) == 1
+
+
 def _resolve_canonical(
     snippet: str, canonical: DocumentIntelligenceResult, doc: "fitz.Document", page_hint
 ) -> Optional[dict]:
@@ -114,6 +140,13 @@ def _resolve_canonical(
             if len(folded) == length:
                 offset = text.casefold().find(folded)
         token_fallback = False
+        if offset < 0:
+            # OCR-Text weicht oft nur in Leerzeichen, Zeilenumbrüchen, Trennstrichen oder Aufzählungszeichen ab:
+            # Buchstaben und Ziffern vergleichen. Mehrfach vorhandene Stellen bleiben „grob“ (nicht eindeutig).
+            found = _find_alnum(text, snippet)
+            if found is not None:
+                offset, length, unique = found
+                token_fallback = not unique
         if offset < 0:
             token = _robust_token(snippet)
             if token:

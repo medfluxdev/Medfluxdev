@@ -1,5 +1,6 @@
 "use client";
 
+import FilterSelect from "@/components/ui/FilterSelect";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import EmptyState from "@/components/ui/EmptyState";
 import Link from "next/link";
@@ -141,9 +142,9 @@ export default function TaskQueue() {
       {!loading && !error ? <p className="field-hint" role="status">{`${items.length} ${items.length === 1 ? "offene Aufgabe" : "offene Aufgaben"}`}</p> : null}
 
       <section className="work-queue-filterbar" aria-label="Aufgaben filtern">
-        <label>Status<select aria-label="Status filtern" value={status} onChange={(e) => setStatus(e.target.value)}>{STATUS_OPTIONS.map(([value, label]) => <option value={value} key={value || "all"}>{label}</option>)}</select></label>
-        <label>Priorität<select aria-label="Priorität filtern" value={severity} onChange={(e) => setSeverity(e.target.value)}>{SEVERITY_OPTIONS.map(([value, label]) => <option value={value} key={value || "all"}>{label}</option>)}</select></label>
-        <label>Aufgabentyp<select aria-label="Aufgabentyp filtern" value={itemType} onChange={(e) => setItemType(e.target.value)}>{TYPE_OPTIONS.map(([value, label]) => <option value={value} key={value || "all"}>{label}</option>)}</select></label>
+        <FilterSelect label="Status" value={status} onChange={setStatus} options={STATUS_OPTIONS.map(([value, label]) => ({ value, label }))} />
+        <FilterSelect label="Priorität" value={severity} onChange={setSeverity} options={SEVERITY_OPTIONS.map(([value, label]) => ({ value, label }))} />
+        <FilterSelect label="Aufgabentyp" value={itemType} onChange={setItemType} options={TYPE_OPTIONS.map(([value, label]) => ({ value, label }))} />
         {activeFilterCount > 0 && <Button size="sm" onClick={resetFilters}>Filter zurücksetzen ({activeFilterCount})</Button>}
       </section>
 

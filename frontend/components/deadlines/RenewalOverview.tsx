@@ -1,5 +1,6 @@
 "use client";
 
+import FilterSelect from "@/components/ui/FilterSelect";
 import Link from "next/link";
 import { FINANCE_ENTRIES_TARGET, contractHref, notEvaluableLink } from "@/lib/fix-targets";
 import { useEffect, useState } from "react";
@@ -11,10 +12,11 @@ import InlineAlert from "@/components/ui/InlineAlert";
 import Signal from "@/components/ui/Signal";
 import { formatCurrency, formatDate } from "@/lib/format";
 
-const RANGES = [60, 120, 180, 365];
+// 0 = alle Verträge mit berechneter Kündigungsfrist (Standard)
+const RANGES = [0, 30, 90, 180, 365];
 
 export default function RenewalOverview({ organizationSlug }: { organizationSlug: string }) {
-  const [days, setDays] = useState(120);
+  const [days, setDays] = useState(0);
   const [items, setItems] = useState<RenewalListItem[] | null>(null);
   const [notEvaluable, setNotEvaluable] = useState<NotEvaluableItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -30,16 +32,15 @@ export default function RenewalOverview({ organizationSlug }: { organizationSlug
 
   const open = (items ?? []).filter((item) => !item.decision).length;
 
-  return <CollapsibleSection id="renewals" title="Anstehende Kündigungsfristen" tone="unit" defaultCollapsed={false}
+  return <CollapsibleSection id="renewals" title="Anstehende Kündigungsfristen" tone="unit" className="dl-compact" defaultCollapsed={false}
     description={items ? `${items.length} ${items.length === 1 ? "Vertrag" : "Verträge"} · ${open} ohne erfasste Entscheidung` : undefined}
-    actions={<label className="rn-range">Zeitraum<select value={days} onChange={(event) => setDays(Number(event.target.value))}>
-      {RANGES.map((value) => <option key={value} value={value}>nächste {value} Tage</option>)}
-    </select></label>}>
+    actions={<FilterSelect label="Zeitraum" align="end" value={String(days)} onChange={(value) => setDays(Number(value))}
+      options={RANGES.map((value) => ({ value: String(value), label: value === 0 ? "Alle Kündigungsfristen" : `nächste ${value} Tage` }))} />}>
     <div className="rn-body">
     {error ? <p role="alert" className="rg-error">{error}</p> : null}
     {!items && !error ? <p role="status">Wird geladen…</p> : null}
     {notEvaluable.length > 0 ? <InlineAlert tone="warning">Für {notEvaluable.length} {notEvaluable.length === 1 ? "Vertrag ist" : "Verträge ist"} die Kündigungsfrist nicht berechenbar (Laufzeitangaben unvollständig) – sie fehlen in dieser Liste. <Link href={notEvaluableLink(notEvaluable)}>{notEvaluable.length === 1 ? "Laufzeitangaben ergänzen" : "Verträge anzeigen"}</Link></InlineAlert> : null}
-    {items && items.length === 0 ? <EmptyState variant="calm" title="Keine fälligen Kündigungsfristen bekannt">{notEvaluable.length > 0 ? "Im gewählten Zeitraum ist keine berechenbare Frist fällig." : "Im gewählten Zeitraum ist keine Kündigungsfrist fällig."}</EmptyState> : null}
+    {items && items.length === 0 ? <EmptyState variant="calm" title="Keine fälligen Kündigungsfristen bekannt">{notEvaluable.length > 0 ? "Im gewählten Zeitraum ist keine berechenbare Frist fällig." : days === 0 ? "Für keinen laufenden Vertrag ist eine Kündigungsfrist berechnet." : "Im gewählten Zeitraum ist keine Kündigungsfrist fällig."}</EmptyState> : null}
     {items && items.length > 0 ? <div className="reg-scroll"><table className="rg-table">
       <thead><tr><th scope="col">Kündbar bis</th><th scope="col">Vertrag</th><th scope="col">Partner</th><th scope="col">Jährliche Kosten</th><th scope="col">Verantwortlich</th><th scope="col">Entscheidung</th></tr></thead>
       <tbody>{items.map((item) => <tr key={item.contract_id}>

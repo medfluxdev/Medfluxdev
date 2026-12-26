@@ -9,9 +9,10 @@ import type { ContractDetailResponse, ContractReviewDto, EvidenceRef, FieldEvide
 import { decideField } from "@/lib/domain-api/contracts";
 import {
   LEVEL_NAME, LEVEL_ORDER, STATUS_TONE, TIER_NAME, TIER_ORDER, angabeNumbers, fieldByKey, fieldsOf, groupConfirmable, levelFields, levelOf, nextDecisionInLevel, nextOpenLevel,
-  pluralize, refOf, reviewedFields, stageCounts, stageFindings, type ReviewLevel,
+  pluralize, refOf, reviewedFields, stageAnalysis, stageCounts, stageFindings, type ReviewLevel,
 } from "@/lib/field-review";
 import FieldValuePanel from "./FieldValuePanel";
+import AnalysisItemPanel from "./AnalysisItemPanel";
 import FindingPanel from "./FindingPanel";
 import { ReleaseDialog } from "./ReviewCompletion";
 import { icon } from "./ReviewParts";
@@ -22,6 +23,7 @@ const CHECK = icon(<path d="M20 6 9 17l-5-5" />);
 const CHECK_CIRCLE = icon(<><circle cx="12" cy="12" r="9" /><path d="m8 12 3 3 5-6" /></>);
 const NEXT = icon(<path d="M5 12h14M13 6l6 6-6 6" />);
 const FINDING_PREFIX = "finding:";
+const ANALYSIS_PREFIX = "analysis:";
 
 /**
  * Geführte Prüfung nach Feldern: ein Feld nach dem anderen, zwei Stufen – Pflicht zuerst, danach Optional.
@@ -30,12 +32,12 @@ const FINDING_PREFIX = "finding:";
  * aus dem Dokument sind kein Teil dieses Ablaufs.
  */
 export default function FieldReviewMode({
-  contractId, orgSlug, contractTitle, data, review, startKey, startTier, canReview, contractReview = null, viewer, onShow, onShowPage, onExit, onReload, onOpenAnalysis, onOpenFindings
+  contractId, orgSlug, contractTitle, data, review, startKey, startTier, canReview, contractReview = null, viewer, onShow, onShowPage, onExit, onReload, onOpenAnalysis, onOpenFindings, onEditManually
 }: {
   contractId: string;
   orgSlug: string;
   contractTitle: string | null;
-  data: Pick<ContractDetailResponse, "evidence" | "documents">;
+  data: Pick<ContractDetailResponse, "evidence" | "documents" | "partner">;
   review: FieldReviewDto;
   startKey: string | null;
   startTier?: FieldTier | null;
@@ -48,9 +50,11 @@ export default function FieldReviewMode({
   onShowPage: (page: number | null, quote: string | null) => void;
   onExit: () => void;
   onReload: () => void;
-  onOpenAnalysis?: () => void;
+  onOpenAnalysis?: (proposalId?: string | null) => void;
   /** Weitere Informationen aus dem Dokument ansehen (nicht erforderlich). */
   onOpenFindings?: () => void;
+  /** „Selbst erfassen“ bei einem Analyse-Vorschlag: Feld in den Vertragsdaten öffnen. */
+  onEditManually?: (registerKey?: string) => void;
 }) {
   // Lokaler Stand: die Antwort jeder Entscheidung gilt sofort; der Arbeitsplatz lädt parallel neu.
   const [live, setLive] = useState(review);
@@ -69,12 +73,16 @@ export default function FieldReviewMode({
   const stageFields = useMemo(() => reviewedFields(live, level), [live, level]);
   // Optional: die Weiteren Informationen aus dem Dokument folgen als eigene Schritte auf die Felder.
   const findings = useMemo(() => stageFindings(live, level), [live, level]);
+  // Danach die offenen Vorschläge der Analyse ohne eigene Prüf-Angabe (E-Mail, Telefon, Kundennummer, Leistungen …).
+  const analysisItems = useMemo(() => stageAnalysis(live, level), [live, level]);
   const steps = useMemo(() => [
     ...stageFields.map((field) => ({ key: field.fact_key, label: field.label })),
     ...findings.map((finding) => ({ key: `${FINDING_PREFIX}${finding.finding_key}`, label: finding.label })),
-  ], [stageFields, findings]);
+    ...analysisItems.map((item) => ({ key: `${ANALYSIS_PREFIX}${item.key}`, label: item.label })),
+  ], [stageFields, findings, analysisItems]);
+  const currentAnalysis = !done && key?.startsWith(ANALYSIS_PREFIX) ? analysisItems.find((item) => `${ANALYSIS_PREFIX}${item.key}` === key) : undefined;
   const currentFinding = !done && key?.startsWith(FINDING_PREFIX) ? findings.find((finding) => `${FINDING_PREFIX}${finding.finding_key}` === key) : undefined;
-  const current = !done && !currentFinding ? fieldByKey(live, key) : undefined;
+  const current = !done && !currentFinding && !currentAnalysis ? fieldByKey(live, key) : undefined;
   const index = !done && key ? steps.findIndex((step) => step.key === key) : -1;
 
   // Im Original zeigen; Fokus auf die Überschrift (Screenreader hört das neue Feld).
@@ -83,6 +91,11 @@ export default function FieldReviewMode({
     if (currentFinding) {
       const ref = refOf(data, currentFinding.evidence_id ?? currentFinding.evidence_ids[0]);
       if (ref) onShow(ref); else if (currentFinding.page != null) onShowPage(currentFinding.page, currentFinding.snippet);
+      headingRef.current?.focus({ preventScroll: true });
+      return;
+    }
+    if (currentAnalysis) {
+      if (currentAnalysis.page != null) onShowPage(currentAnalysis.page, currentAnalysis.quote);
       headingRef.current?.focus({ preventScroll: true });
       return;
     }
@@ -119,9 +132,12 @@ export default function FieldReviewMode({
     const finding = stageFindings(detail.field_review, level).find((item) => item.decision === null);
     if (finding) { setKey(`${FINDING_PREFIX}${finding.finding_key}`); setAnnounce(`Gespeichert · weiter zu ${finding.label}`); return; }
     // Nach der letzten Pflichtangabe geht die Prüfung von selbst zu Optional (nur wenn dort etwas wartet).
+    const analysis = stageAnalysis(detail.field_review, level)[0];
+    if (analysis) { setKey(`${ANALYSIS_PREFIX}${analysis.key}`); setAnnounce(`Gespeichert · weiter zu ${analysis.label}`); return; }
     const other = nextDecisionInLevel(detail.field_review, "optional", null);
     const otherFinding = stageFindings(detail.field_review, "optional").find((item) => item.decision === null);
-    if (level === "pflicht" && (other || otherFinding)) { setLevel("optional"); setKey(other?.fact_key ?? `${FINDING_PREFIX}${otherFinding!.finding_key}`); setDone(false); setAnnounce("Pflicht fertig – jetzt Optional"); return; }
+    const otherAnalysis = stageAnalysis(detail.field_review, "optional")[0];
+    if (level === "pflicht" && (other || otherFinding || otherAnalysis)) { setLevel("optional"); setKey(other?.fact_key ?? (otherFinding ? `${FINDING_PREFIX}${otherFinding.finding_key}` : `${ANALYSIS_PREFIX}${otherAnalysis!.key}`)); setDone(false); setAnnounce("Pflicht fertig – jetzt Optional"); return; }
     setDone(true);
     setAnnounce("Gespeichert · Stufe abgeschlossen");
   }
@@ -141,8 +157,9 @@ export default function FieldReviewMode({
     setLevel(next);
     const first = nextDecisionInLevel(live, next, null);
     const firstFinding = stageFindings(live, next).find((item) => item.decision === null);
-    setKey(first?.fact_key ?? (firstFinding ? `${FINDING_PREFIX}${firstFinding.finding_key}` : null));
-    setDone(!first && !firstFinding);
+    const firstAnalysis = stageAnalysis(live, next)[0];
+    setKey(first?.fact_key ?? (firstFinding ? `${FINDING_PREFIX}${firstFinding.finding_key}` : firstAnalysis ? `${ANALYSIS_PREFIX}${firstAnalysis.key}` : null));
+    setDone(!first && !firstFinding && !firstAnalysis);
   }
 
   // Tasten: ←/→ blättern (nicht in Eingabefeldern).
@@ -199,8 +216,21 @@ export default function FieldReviewMode({
         {canRelease && pflichtDone ? <button type="button" className={`btn btn-sm ${allDone ? "btn-primary" : "btn-ghost pst-link"}`} onClick={() => setReleaseOpen(true)}>{allDone ? "Vertrag freigeben" : "Jetzt freigeben"}</button> : null}
       <div className="erm-panel" role="region" aria-label="Aktuelle Angabe">
         <p className="visually-hidden" aria-live="polite">{announce}</p>
-        {!done && currentFinding
-          ? <FindingPanel key={currentFinding.finding_key} contractId={contractId} orgSlug={orgSlug} finding={currentFinding} review={live} canReview={canReview} headingRef={headingRef}
+        {!done && currentAnalysis
+          ? <AnalysisItemPanel key={`${currentAnalysis.run_id}|${currentAnalysis.key}`} contractId={contractId} orgSlug={orgSlug} item={currentAnalysis} canReview={canReview} headingRef={headingRef}
+            position={{ index: Math.max(index, 0), total: steps.length }} nextLabel={following?.label ?? null} onPrev={() => go(index - 1)} onNext={() => go(index + 1)}
+            onShowPage={onShowPage} onEditManually={onEditManually} onDecided={(detail) => {
+              onReload();
+              if (detail?.field_review) {
+                setLive(detail.field_review);
+                // Der Vorschlag ist erledigt: zum nächsten offenen Vorschlag, sonst ist die Stufe fertig.
+                const next = stageAnalysis(detail.field_review, level)[0];
+                if (next) { setKey(`${ANALYSIS_PREFIX}${next.key}`); setAnnounce(`Gespeichert · weiter zu ${next.label}`); return; }
+                setDone(true); setAnnounce("Gespeichert · Stufe abgeschlossen");
+              }
+            }} />
+          : !done && currentFinding
+          ? <FindingPanel key={currentFinding.finding_key} contractId={contractId} orgSlug={orgSlug} finding={currentFinding} review={live} partner={data.partner ?? null} canReview={canReview} headingRef={headingRef}
             position={{ index: Math.max(index, 0), total: steps.length }} nextLabel={following?.label ?? null} onPrev={() => go(index - 1)} onNext={() => go(index + 1)}
             onShowPage={onShowPage} onDecided={(decision, targetKey) => {
               onReload();

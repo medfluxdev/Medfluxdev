@@ -1,6 +1,9 @@
 "use client";
 
+import type { FieldReviewDto } from "@/lib/contract-detail-types";
+import { proposalOpenInReview } from "@/lib/field-review";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import InlineAlert from "@/components/ui/InlineAlert";
 import Signal from "@/components/ui/Signal";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError } from "@/lib/api";
@@ -37,7 +40,7 @@ function Kbd({ children }: { children: string }) {
  * Links das Original an der neuen Fundstelle, rechts gespeichert gegen neu erkannt.
  * Übernehmen schreibt den neuen Wert (normaler Akzeptanzweg); Behalten und Überspringen ändern nichts.
  */
-export default function ProposalReviewMode({ contractId, orgSlug, contractTitle, run, proposals, startKey, viewer, canDecide, onShow, onExit, onChanged, onEditManually }: {
+export default function ProposalReviewMode({ review = null, contractId, orgSlug, contractTitle, run, proposals, startKey, viewer, canDecide, onShow, onExit, onChanged, onEditManually }: {
   contractId: string;
   orgSlug: string;
   contractTitle: string | null;
@@ -45,6 +48,7 @@ export default function ProposalReviewMode({ contractId, orgSlug, contractTitle,
   /** Alle Vorschläge der Analyse (geprüft werden die offenen). */
   proposals: Proposal[];
   startKey: string | null;
+  review?: FieldReviewDto | null;
   viewer: ReactNode;
   canDecide: boolean;
   /** Fundstelle des Vorschlags im Original zeigen. */
@@ -57,15 +61,19 @@ export default function ProposalReviewMode({ contractId, orgSlug, contractTitle,
 }) {
   const toast = useToast();
   // Reihenfolge einmal festhalten: entschiedene Vorschläge bleiben an ihrem Platz.
-  const order = useMemo(() => proposals.filter((row) => row.kind !== "unchanged" && (row.decision === "pending" || row.key === startKey)), [run.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const order = useMemo(() => proposals.filter((row) => row.kind !== "unchanged" && ((row.decision === "pending" && proposalOpenInReview(row, review)) || row.key === startKey)), [run.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const [local, setLocal] = useState<Map<string, string>>(() => new Map());
   const [index, setIndex] = useState(() => Math.max(0, order.findIndex((row) => row.key === startKey)));
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState<"new" | "old" | null>(null);
   const [announce, setAnnounce] = useState("");
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const done = order.length === 0 || index >= order.length;
   const current = done ? null : order[index];
   const decision = (row: Proposal) => local.get(row.key) ?? proposals.find((item) => item.key === row.key)?.decision ?? row.decision;
+  // Vorauswahl: neu erkannter Wert; fehlt er im Dokument, bleibt der bisherige.
+  const pick: "new" | "old" = picked ?? (current && (current.kind === "missing" || current.proposed == null) ? "old" : "new");
+  useEffect(() => setPicked(null), [current?.key]);
   const decided = order.filter((row) => decision(row) !== "pending").length;
 
   useEffect(() => {
@@ -110,7 +118,7 @@ export default function ProposalReviewMode({ contractId, orgSlug, contractTitle,
       if (event.key === "ArrowLeft") { event.preventDefault(); setIndex((value) => Math.max(0, Math.min(value, order.length) - 1)); return; }
       if (event.key === "ArrowRight") { event.preventDefault(); setIndex((value) => Math.min(order.length, value + 1)); return; }
       if (!current || busy || !canDecide || decision(current) !== "pending") return;
-      if (event.key === "Enter" && !(target && target.tagName === "BUTTON")) { event.preventDefault(); if (current.kind === "missing") keep(); else accept(); return; }
+      if (event.key === "Enter" && !(target && target.tagName === "BUTTON")) { event.preventDefault(); if (pick === "new") accept(); else keep(); return; }
       const key = event.key.toLowerCase();
       if (key === "b") { event.preventDefault(); keep(); return; }
       if (key === "s") { event.preventDefault(); skip(); }
@@ -146,62 +154,84 @@ export default function ProposalReviewMode({ contractId, orgSlug, contractTitle,
             ? `${decided} von ${order.length} entschieden${order.length - decided ? `; ${order.length - decided} übersprungen – sie bleiben offen` : ""}.`
             : "Diese Analyse hat nichts zum Entscheiden."}</p>
           <div className="erm-done-actions"><button type="button" className="btn btn-primary" onClick={onExit}>Zum Vertrag{NEXT}</button></div>
-        </div> : <>
-          <div className="erm-head">
-            <div className="erm-head-top">
-              <SectionChip section={analysisSection(current.section)} />
-              <span className="erm-pos">{index + 1} / {order.length}</span>
-              <span className="erm-space" />
-              <Signal tone={status !== "pending" ? (status === "accepted" ? "done" : "neutral") : current.kind === "new" ? "info" : current.kind === "missing" ? "critical" : "warning"} size="sm">
+        </div> : <div className="vp">
+          <header className="vp-head vp-head--optional">
+            <div className="vp-meta">
+              <span className="vp-level vp-level--optional">Analyse #{run.number}</span>
+              <span className="vp-bar" aria-hidden="true" />
+              <span>{index + 1} von {order.length}</span>
+              <span className="vp-sp" />
+              <span className="vp-arrows">
+                <button type="button" className="btn btn-sm vp-arrow" onClick={() => setIndex(index - 1)} disabled={index === 0} aria-label="Vorheriger Vorschlag" title="Vorheriger Vorschlag">{PREV}</button>
+                <button type="button" className="btn btn-sm vp-arrow" onClick={() => setIndex(index + 1)} aria-label="Nächster Vorschlag" title={index + 1 < order.length ? `Nächster: ${order[index + 1].label}` : "Letzter Vorschlag"}>{NEXT}</button>
+              </span>
+            </div>
+            <div className="vp-titlerow">
+              <h2 ref={headingRef} tabIndex={-1} className="vp-title">{current.label}</h2>
+              <span className="vp-chip"><Signal tone={status !== "pending" ? (status === "accepted" ? "done" : "neutral") : current.kind === "new" ? "info" : current.kind === "missing" ? "critical" : "warning"} size="sm">
                 {status === "accepted" ? "Übernommen" : status === "kept_old" ? "Behalten" : status === "manual" ? "Selbst erfasst" : KIND_TEXT[current.kind]}
-              </Signal>
+              </Signal></span>
             </div>
-            <h3 ref={headingRef} tabIndex={-1} className="erm-title">{current.label}</h3>
-            <p className="erm-where">
-              <span>{page != null ? `Seite ${page}` : "Ohne Seite"} · {analysisSection(current.section).label}</span>
-              {current.confidence != null ? <span>KI-Sicherheit {Math.round(current.confidence * 100)} %</span> : null}
-            </p>
-          </div>
+            <p className="vp-sub">{[page != null ? `Seite ${page}` : "Ohne Seite", analysisSection(current.section).label, current.confidence != null ? `KI-Sicherheit ${Math.round(current.confidence * 100)} %` : null].filter(Boolean).join(" · ")}</p>
+          </header>
 
-          <div className="erm-main">
-            <div className="erm-compare">
-              <div className="erm-box erm-box--sys">
-                <span className="erm-box-label"><span>{DB}In MedFlux gespeichert</span></span>
-                <span className="erm-box-value">{current.current == null ? <span className="erm-muted">Kein gespeicherter Wert</span> : diff ? <Diff tokens={diff.a} /> : current.current}</span>
-              </div>
-              <div className="erm-box erm-box--doc">
-                <span className="erm-box-label"><span>{FILE}Im Dokument (neu erkannt)</span></span>
-                <span className="erm-box-value">{current.proposed == null ? <span className="erm-muted">Nicht mehr gefunden</span> : diff ? <Diff tokens={diff.b} /> : current.proposed}</span>
-              </div>
-            </div>
+          <div className="vp-body">
+            {current.current != null || current.proposed != null ? <div className="vp-cards" role="radiogroup" aria-label="Welcher Wert gilt?">
+              {(status === "accepted" ? current.proposed : current.current) != null ? <div className={`vp-card${pick === "old" ? " is-on" : ""}`}>
+                <input id="prm-old" type="radio" name="prm-pick" className="vp-radio" checked={pick === "old"} disabled={!canDecide || busy || status !== "pending"} onChange={() => setPicked("old")} />
+                <label htmlFor="prm-old" className="vp-card-body">
+                  <span className="vp-value">{status === "accepted" ? current.proposed : diff ? <Diff tokens={diff.a} /> : current.current}<span className="vp-tag">in MedFlux</span></span>
+                  <span className="vp-where">{status === "accepted" ? `Übernommen – vorher: ${current.current ?? "–"}` : "Bisher gespeichert"}</span>
+                </label>
+              </div> : null}
+              {current.proposed != null ? <div className={`vp-card${pick === "new" ? " is-on" : ""}`}>
+                <input id="prm-new" type="radio" name="prm-pick" className="vp-radio" checked={pick === "new"} disabled={!canDecide || busy || status !== "pending"} onChange={() => setPicked("new")} />
+                <label htmlFor="prm-new" className="vp-card-body">
+                  <span className="vp-value">{diff ? <Diff tokens={diff.b} /> : current.proposed}<span className="vp-tag">neu erkannt</span></span>
+                  <span className="vp-where">{page != null ? `Seite ${page} · ` : ""}Analyse #{run.number}</span>
+                  {current.evidence[0]?.quote ? <span className="vp-quote" title={current.evidence[0].quote}>„{current.evidence[0].quote}“</span> : null}
+                </label>
+                <div className="vp-card-tools">
+                  <button type="button" className="vp-link" onClick={() => { const item = current.evidence.find((entry) => entry.page != null); if (item) onShow(item); }} disabled={page == null}>{FILE}Im Dokument zeigen</button>
+                </div>
+              </div> : null}
+            </div> : null}
+
             {current.kind === "new"
-              ? <p className="erm-result erm-result--neutral">{CHECK_CIRCLE}Neu gefunden – bisher ist hier nichts gespeichert.</p>
+              ? <InlineAlert tone="info" role="status">Neu gefunden – bisher ist hier nichts gespeichert.</InlineAlert>
               : current.kind === "missing"
-                ? <p className="erm-result erm-result--warning">{WARN}Nicht mehr gefunden – der gespeicherte Wert bleibt, bis Sie entscheiden.</p>
-                : <p className="erm-result erm-result--warning">{WARN}Weicht ab – Unterschiede sind markiert.</p>}
-            {current.evidence[0]?.quote ? <p className="prm-quote">„{current.evidence[0].quote}“</p> : null}
+                ? <InlineAlert tone="warning" role="status">Nicht mehr gefunden – der gespeicherte Wert bleibt, bis Sie entscheiden.</InlineAlert>
+                : <InlineAlert tone="warning" role="status">Weicht ab – Unterschiede sind markiert.</InlineAlert>}
 
-            {!canDecide ? <p className="erm-readonly">Nur Lesen – entscheiden darf das Vertragsmanagement.</p>
-              : status !== "pending" ? <p className="erm-readonly">Bereits entschieden.</p>
-                : <div className="erm-actions">
-                  {current.kind === "missing"
-                    ? <button type="button" className="btn btn-primary erm-confirm" disabled={busy} onClick={keep}>{CHECK}Behalten<Kbd>Enter</Kbd></button>
-                    : <button type="button" className="btn btn-primary erm-confirm" disabled={busy} onClick={accept}>{CHECK}Übernehmen<Kbd>Enter</Kbd></button>}
-                  <div className="erm-row2">
-                    {current.kind !== "missing" ? <button type="button" className="btn" disabled={busy} onClick={keep}>Behalten<Kbd>B</Kbd></button> : null}
-                    <button type="button" className="btn" disabled={busy} onClick={() => void act("manual", "selbst erfassen")}>{PEN}Selbst erfassen</button>
-                    <button type="button" className="btn" disabled={busy} onClick={skip}>{SKIP}Überspringen<Kbd>S</Kbd></button>
+            {!canDecide ? <p className="vp-muted">Nur Lesen – entscheiden darf das Vertragsmanagement.</p>
+              : status !== "pending" ? <p className="vp-muted">Bereits entschieden.</p>
+                : <section className="vp-other" aria-label="Selbst entscheiden">
+                  <p className="vp-other-title">Stimmt keiner dieser Werte?</p>
+                  <div className="vp-choices is-single">
+                    <button type="button" className="vp-choice" disabled={busy} onClick={() => void act("manual", "selbst erfassen")}>
+                      <span className="vp-choice-icon" aria-hidden="true">{PEN}</span>
+                      <span className="vp-choice-text"><b>Selbst erfassen</b></span>
+                    </button>
                   </div>
-                  <p className="erm-hint">Übernehmen schreibt den neuen Wert in die Vertragsdaten (Herkunft: KI, Analyse #{run.number}). Von Hand gepflegte Werte bleiben und erhalten nur einen Vorschlag.</p>
-                </div>}
+                </section>}
+            <p className="vp-muted">Übernehmen schreibt den neuen Wert in die Vertragsdaten (Herkunft: KI, Analyse #{run.number}). Von Hand gepflegte Werte bleiben und erhalten nur einen Vorschlag.</p>
           </div>
-        </>}
 
-        {done || !current ? null : <nav className="erm-foot" aria-label="Vorschläge blättern">
-          <button type="button" className="btn btn-sm" disabled={index === 0} onClick={() => setIndex(index - 1)}>{PREV}Zurück</button>
-          <span className="erm-foot-next">{index + 1 < order.length ? `Nächster: ${order[index + 1].label}` : "Letzter Vorschlag"}</span>
-          <button type="button" className="btn btn-sm" onClick={() => setIndex(index + 1)}>Weiter{NEXT}</button>
-        </nav>}
+          <footer className="vp-foot">
+            <div className="vp-actions">
+              <div className="vp-foot-row">
+                <button type="button" className="btn vp-arrow" onClick={() => setIndex(index - 1)} disabled={index === 0} aria-label="Zum vorherigen Vorschlag" title="Vorheriger Vorschlag">{PREV}</button>
+                {canDecide && status === "pending"
+                  ? <button type="button" className="btn btn-primary vp-primary" disabled={busy} onClick={pick === "new" ? accept : keep}>{busy ? "Wird gespeichert…" : pick === "new" ? "Übernehmen" : "Behalten"}</button>
+                  : <button type="button" className="btn btn-primary vp-primary" onClick={() => setIndex(index + 1)}>Weiter</button>}
+                <button type="button" className="btn vp-arrow" onClick={() => setIndex(index + 1)} aria-label="Zum nächsten Vorschlag" title={index + 1 < order.length ? `Nächster: ${order[index + 1].label}` : "Letzter Vorschlag"}>{NEXT}</button>
+              </div>
+              {canDecide && status === "pending" ? <div className="vp-secondary">
+                <button type="button" className="vp-link" disabled={busy} onClick={skip}>Später prüfen<Kbd>S</Kbd></button>
+              </div> : null}
+            </div>
+          </footer>
+        </div>}
       </div>
     </div>
   </section>;

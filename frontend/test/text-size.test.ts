@@ -34,3 +34,14 @@ describe("Größe der Darstellung", () => {
     expect(document.documentElement.getAttribute("data-text-size")).toBe("large");
   });
 });
+
+import { applyPreferences, DEFAULT_PREFERENCES } from "@/components/shell/preferences";
+
+describe("Darstellungsart", () => {
+  it("setzt und entfernt data-style am Dokument", () => {
+    applyPreferences({ ...DEFAULT_PREFERENCES, designStyle: "classic" });
+    expect(document.documentElement.getAttribute("data-style")).toBe("classic");
+    applyPreferences({ ...DEFAULT_PREFERENCES, designStyle: "modern" });
+    expect(document.documentElement.hasAttribute("data-style")).toBe(false);
+  });
+});

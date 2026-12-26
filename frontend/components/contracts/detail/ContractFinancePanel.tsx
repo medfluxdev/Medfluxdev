@@ -1,5 +1,6 @@
 "use client";
 
+import DateInput from "@/components/ui/DateInput";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -436,8 +437,8 @@ export default function ContractFinancePanel({ contractId, orgSlug, documentCost
         <label>Basis<select value={entryForm.amount_basis} onChange={(event) => setEntryForm((form) => ({ ...form, amount_basis: event.target.value }))}><option value="net">Netto</option><option value="gross">Brutto</option></select></label>
         <label>Steuer %<select value={entryForm.vat_rate} onChange={(event) => setEntryForm((form) => ({ ...form, vat_rate: event.target.value }))}><option value="19">19</option><option value="7">7</option><option value="0">0</option></select></label>
         <label>Intervall<select value={entryForm.interval} onChange={(event) => setEntryForm((form) => ({ ...form, interval: event.target.value }))}>{(Object.keys(INTERVAL_LABEL) as FinanceInterval[]).map((key) => <option key={key} value={key}>{INTERVAL_LABEL[key]}</option>)}</select></label>
-        <label>Gültig ab *<input type="date" required value={entryForm.valid_from} onChange={(event) => setEntryForm((form) => ({ ...form, valid_from: event.target.value }))} /></label>
-        <label>Gültig bis<input type="date" min={entryForm.valid_from || undefined} value={entryForm.valid_to} onChange={(event) => setEntryForm((form) => ({ ...form, valid_to: event.target.value }))} /></label>
+        <label>Gültig ab *<DateInput  required value={entryForm.valid_from} onChange={(event) => setEntryForm((form) => ({ ...form, valid_from: event.target.value }))} /></label>
+        <label>Gültig bis<DateInput  min={entryForm.valid_from || undefined} value={entryForm.valid_to} onChange={(event) => setEntryForm((form) => ({ ...form, valid_to: event.target.value }))} /></label>
         <label>Zahlungszeitpunkt<select value={entryForm.payment_timing} onChange={(event) => setEntryForm((form) => ({ ...form, payment_timing: event.target.value, payment_reminder: event.target.value ? form.payment_reminder : false }))}><option value="">nicht erfasst</option>{(Object.keys(PAYMENT_TIMING_LABEL) as PaymentTiming[]).map((key) => <option key={key} value={key}>{PAYMENT_TIMING_LABEL[key]}</option>)}</select></label>
         <label className="rg-check"><input type="checkbox" checked={entryForm.payment_reminder} disabled={!entryForm.payment_timing || entryForm.direction !== "expense"} onChange={(event) => setEntryForm((form) => ({ ...form, payment_reminder: event.target.checked }))} />An Zahlung erinnern (14 Tage vorher)</label>
       </div>
@@ -757,7 +758,7 @@ export default function ContractFinancePanel({ contractId, orgSlug, documentCost
         <p className="cw-muted">„{shortTitle(changing.label)}“ bisher {formatCurrency(changing.amount, changing.currency)} {changing.amount_basis === "net" ? "netto" : "brutto"}, {INTERVAL_LABEL[changing.interval]}. Der bisherige Eintrag endet am Vortag; alle übrigen Angaben werden übernommen.</p>
         <div className="rg-form-grid">
           <label>Neuer Betrag *<input required inputMode="decimal" value={priceChange.amount} onChange={(event) => setPriceChange((current) => current && ({ ...current, amount: event.target.value }))} /></label>
-          <label>Gültig ab *<input type="date" required min={changing.valid_from} max={changing.valid_to ?? undefined} value={priceChange.from} onChange={(event) => setPriceChange((current) => current && ({ ...current, from: event.target.value }))} /></label>
+          <label>Gültig ab *<DateInput  required min={changing.valid_from} max={changing.valid_to ?? undefined} value={priceChange.from} onChange={(event) => setPriceChange((current) => current && ({ ...current, from: event.target.value }))} /></label>
         </div>
         <div className="rg-actions"><button type="button" className="btn" onClick={() => setPriceChange(null)}>Abbrechen</button><button type="submit" className="btn btn-primary" disabled={busy}>Neuen Preis speichern</button></div>
       </form> : null}
