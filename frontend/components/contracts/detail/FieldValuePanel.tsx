@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { keyBelongsElsewhere } from "@/components/shell/useShortcuts";
 import ActionMenu from "@/components/ui/ActionMenu";
 import InlineAlert from "@/components/ui/InlineAlert";
 import Signal from "@/components/ui/Signal";
@@ -290,6 +291,7 @@ export default function FieldValuePanel({
   useEffect(() => {
     if (!canReview || showDecided) return undefined;
     function onKey(event: KeyboardEvent) {
+      if (keyBelongsElsewhere(event)) return;
       if (event.ctrlKey || event.metaKey || event.altKey || busy || document.querySelector('[role="dialog"]')) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
+import { keyBelongsElsewhere } from "@/components/shell/useShortcuts";
 import InlineAlert from "@/components/ui/InlineAlert";
 import Signal from "@/components/ui/Signal";
 import { useToast } from "@/components/ui/Toast";
@@ -150,6 +151,7 @@ export default function FieldDecision({
   useEffect(() => {
     if (!shortcuts || !canReview || calculated) return undefined;
     function onKey(event: KeyboardEvent) {
+      if (keyBelongsElsewhere(event)) return;
       if (event.ctrlKey || event.metaKey || event.altKey || busy || mode !== null || document.querySelector('[role="dialog"]')) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;

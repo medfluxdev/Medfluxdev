@@ -133,6 +133,14 @@
 :root[data-style="classic"] .badge .signal-icon,
 :root[data-style="classic"] .status-badge .signal-icon { display: none; }
 
+/* Kontomenü: Text statt Piktogramme, Gruppennamen ohne Großbuchstaben */
+:root[data-style="classic"] .account-menu .account-item .shell-icon,
+:root[data-style="classic"] .account-menu .account-switch > .shell-icon,
+:root[data-style="classic"] .account-menu .account-heading .shell-icon,
+:root[data-style="classic"] .account-menu .account-reset .shell-icon { display: none; }
+:root[data-style="classic"] .account-menu .account-reset-text { display: inline; }
+:root[data-style="classic"] .account-heading { letter-spacing: 0; text-transform: none; }
+
 @media (forced-colors: active) {
   :root[data-style="classic"] .shell-nav-item.is-active { forced-color-adjust: none; background: Highlight; color: HighlightText; }
 }

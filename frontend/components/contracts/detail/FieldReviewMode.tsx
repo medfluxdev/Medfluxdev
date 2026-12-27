@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { keyBelongsElsewhere } from "@/components/shell/useShortcuts";
 import InlineAlert from "@/components/ui/InlineAlert";
 import Signal from "@/components/ui/Signal";
 import { useToast } from "@/components/ui/Toast";
@@ -165,6 +166,7 @@ export default function FieldReviewMode({
   // Tasten: ←/→ blättern (nicht in Eingabefeldern).
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (keyBelongsElsewhere(event)) return;
       if (event.ctrlKey || event.metaKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       const tag = target?.tagName;

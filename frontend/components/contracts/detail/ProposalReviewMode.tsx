@@ -3,6 +3,7 @@
 import type { FieldReviewDto } from "@/lib/contract-detail-types";
 import { proposalOpenInReview } from "@/lib/field-review";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { keyBelongsElsewhere } from "@/components/shell/useShortcuts";
 import InlineAlert from "@/components/ui/InlineAlert";
 import Signal from "@/components/ui/Signal";
 import { useToast } from "@/components/ui/Toast";
@@ -112,13 +113,14 @@ export default function ProposalReviewMode({ review = null, contractId, orgSlug,
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
+      if (keyBelongsElsewhere(event)) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
       if (event.key === "Escape") { event.preventDefault(); onExit(); return; }
       if (event.key === "ArrowLeft") { event.preventDefault(); setIndex((value) => Math.max(0, Math.min(value, order.length) - 1)); return; }
       if (event.key === "ArrowRight") { event.preventDefault(); setIndex((value) => Math.min(order.length, value + 1)); return; }
       if (!current || busy || !canDecide || decision(current) !== "pending") return;
-      if (event.key === "Enter" && !(target && target.tagName === "BUTTON")) { event.preventDefault(); if (pick === "new") accept(); else keep(); return; }
+      if (event.key === "Enter" && !(target && (target.tagName === "BUTTON" || target.tagName === "A"))) { event.preventDefault(); if (pick === "new") accept(); else keep(); return; }
       const key = event.key.toLowerCase();
       if (key === "b") { event.preventDefault(); keep(); return; }
       if (key === "s") { event.preventDefault(); skip(); }

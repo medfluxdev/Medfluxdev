@@ -116,8 +116,8 @@ describe("App-Shell", () => {
   it("speichert Design und Größe aus dem Kontomenü", async () => {
     const user = userEvent.setup();
     render(<ClientNav>Inhalt</ClientNav>);
-    await user.click(screen.getByLabelText("Kontomenü öffnen"));
-    await user.selectOptions(screen.getByLabelText("Design"), "dark");
+    await user.click(screen.getByLabelText(/Kontomenü öffnen$/));
+    await user.click(screen.getByRole("radio", { name: "Dunkel" }));
     await user.click(screen.getByRole("button", { name: "Größer" }));
     expect(document.documentElement).toHaveAttribute("data-theme", "dark");
     expect(document.documentElement).toHaveAttribute("data-text-size", "large");

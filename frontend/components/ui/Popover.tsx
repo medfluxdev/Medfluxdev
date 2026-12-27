@@ -1,6 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type FocusEvent, type ReactNode } from "react";
+
+/** Dauer des Ausblendens bei `animated`; passt zur Animation der Fläche (--duration-fast). */
+const EXIT_MS = 120;
 
 interface Props {
   /** Sichtbarer Text des Knopfs. */
@@ -21,11 +24,17 @@ interface Props {
   caret?: boolean;
   /** Beim ersten Anzeigen geöffnet (z. B. Sprung über ?feld=). */
   defaultOpen?: boolean;
+  /** Ausblenden mitzeigen: die Fläche bleibt beim Schließen kurz (Klasse `is-leaving`) im Dokument. */
+  animated?: boolean;
+  /** Schließen, sobald der Fokus die Fläche verlässt (z. B. Tab über das letzte Element). */
+  closeOnFocusOut?: boolean;
+  /** Ändert sich der Wert (z. B. die Seitenadresse), schließt die Fläche, ohne den Fokus zu verschieben. */
+  closeKey?: string;
 }
 
 // Aufklappfläche unter einem Knopf (Filterauswahl, Darstellung): nicht modal, Escape schließt und
 // gibt den Fokus an den Knopf zurück, ein Klick daneben schließt.
-export default function Popover({ label, panelLabel, children, active = false, align = "start", wide = false, className, triggerClassName, triggerLabel, caret = true, defaultOpen = false }: Props) {
+export default function Popover({ label, panelLabel, children, active = false, align = "start", wide = false, className, triggerClassName, triggerLabel, caret = true, defaultOpen = false, animated = false, closeOnFocusOut = false, closeKey }: Props) {
   const [open, setOpen] = useState(defaultOpen);
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -35,20 +44,47 @@ export default function Popover({ label, panelLabel, children, active = false, a
     button.current?.focus();
   }, []);
 
+  // Beim Ausblenden bleibt die Fläche noch EXIT_MS stehen.
+  const [shown, setShown] = useState(defaultOpen);
+  if (animated && open && !shown) setShown(true);
+  const leaving = animated && !open && shown;
+  useEffect(() => {
+    if (!leaving) return;
+    const timer = window.setTimeout(() => setShown(false), EXIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [leaving]);
+
+  const lastCloseKey = useRef(closeKey);
+  useEffect(() => {
+    if (lastCloseKey.current === closeKey) return;
+    lastCloseKey.current = closeKey;
+    setOpen(false);
+  }, [closeKey]);
+
+  function onBlur(event: FocusEvent<HTMLDivElement>) {
+    const next = event.relatedTarget;
+    if (!(next instanceof Element) || event.currentTarget.contains(next)) return;
+    // Ein Dialog (Strg+K, Kürzelübersicht) gibt den Fokus beim Schließen hierher zurück.
+    if (next.closest('[role="dialog"]')) return;
+    setOpen(false);
+  }
+
   useEffect(() => {
     if (!open) return;
     function onPointer(event: MouseEvent) {
       if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
     }
     function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") close();
+      // Hat ein Element darin Esc schon verbraucht (offene Auswahlliste), bleibt die Fläche offen.
+      // preventDefault sagt den Fensterkürzeln dahinter, dass dieses Esc verbraucht ist.
+      if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); close(); }
     }
     document.addEventListener("mousedown", onPointer);
     document.addEventListener("keydown", onKey);
     return () => { document.removeEventListener("mousedown", onPointer); document.removeEventListener("keydown", onKey); };
   }, [close, open]);
 
-  return <div className={["popover", className].filter(Boolean).join(" ")} ref={root}>
+  return <div className={["popover", className].filter(Boolean).join(" ")} ref={root} onBlur={closeOnFocusOut ? onBlur : undefined}>
     <button
       ref={button}
       type="button"
@@ -60,7 +96,7 @@ export default function Popover({ label, panelLabel, children, active = false, a
     >
       {label}{caret ? <> <span aria-hidden="true">▾</span></> : null}
     </button>
-    {open ? <div id={panelId} role="group" aria-label={panelLabel} className={`popover-panel popover-panel--${align}${wide ? " popover-panel--wide" : ""}`}>
+    {open || leaving ? <div id={panelId} role="group" aria-label={panelLabel} className={`popover-panel popover-panel--${align}${wide ? " popover-panel--wide" : ""}${leaving ? " is-leaving" : ""}`}>
       {typeof children === "function" ? children(close) : children}
     </div> : null}
   </div>;

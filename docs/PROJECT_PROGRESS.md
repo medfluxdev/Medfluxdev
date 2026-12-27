@@ -6099,3 +6099,14 @@ Ziel: der Reiter beantwortet (1) was zu entscheiden ist, (2) was ansteht und wer
 - **Tests:** Backend 1796 bestanden, 3 übersprungen (Wegwerf-Container); Frontend `npm run verify` 585 Tests und Build. Im Browser nicht geprüft.
 - **Offen:** `docker-compose.yml` bindet das Volume für `postgres:18` am alten Pfad ein (Container startet nicht); `CLAUDE.md` beschreibt die neuen Teile noch nicht.
 - **Nächster Schritt:** Benachrichtigungs-Zentrale neu gestalten, danach das Kontomenü.
+
+### Nachtrag 2026-12-26 – Kontomenü neu gestaltet
+
+- **Status:** abgeschlossen (Branch `design/analysen`).
+- **Neu:** `components/shell/AccountMenu.tsx` auf dem vorhandenen `Popover` (neu: Ein-/Ausblenden, Schließen beim Verlassen und beim Seitenwechsel): Person mit Rollen-Abzeichen, Seiten mit Symbolen, „Ansicht als Rolle“ mit `FilterSelect`, Darstellung mit dem neuen Baustein `SegmentedControl`, Größe mit Plus/Minus und Zurücksetzen, Entwicklermodus als Schalter, Abmelden abgesetzt. Rechte und gespeicherte Einstellungen wie bisher.
+- **Behoben:** Tasten aus Kopfzeile, Menü oder Auswahllisten lösten die Kürzel der Vertragsprüfung aus, auch mit Speichern (`keyBelongsElsewhere`); Enter auf einem Link entschied in „Vorschläge prüfen“; „Klassisch“ erzwang im dunklen Design helle Flächen und dunkle Schrift (Text unlesbar).
+- **Nicht umgesetzt:** Dichte „Normal“ – Oberfläche und Server kennen nur Kompakt und Komfortabel.
+- **Dateien:** `components/shell/{AccountMenu,AppTopbar,navigation,useShortcuts}`, `components/ui/{Popover,SegmentedControl}`, `components/contracts/detail/{FieldValuePanel,FieldReviewMode,FieldDecision,ProposalReviewMode}`, `app/styles/{shell,components,classic,classic-layout}.css`, `lib/help-content.ts`, `docs/FRONTEND_CONVENTIONS.md`, Tests `account-menu`, `reextraction`, `shell`, `shell-roles`.
+- **Tests:** `npm run verify` 604 Tests und Build. Sichtprüfung im Produktions-Build mit simulierten API-Antworten (Hell, Dunkel, Klassisch, 80–125 %, 390 px, niedrige Fenster). Playwright-Läufe nicht ausgeführt, Bildreferenzen nicht erneuert.
+- **Offen (bestand schon vorher):** Die Kopfzeile ist auf 390 px zu breit: bei 125 % liegt der Avatar für alle Konten außerhalb des Bildschirms, bei Entwicklerkonten (DEV-Knopf) schon bei 100 %.
+- **Nächster Schritt:** Benachrichtigungs-Zentrale neu gestalten.

@@ -379,6 +379,19 @@ describe("Vorschläge prüfen (geführt)", () => {
     expect(props.onChanged).toHaveBeenCalledTimes(2);
   });
 
+  it("Enter auf einem Link und Tasten in einer Auswahlliste entscheiden nichts", async () => {
+    const user = userEvent.setup();
+    mode();
+    render(<><a href="#seite">Anderer Bereich</a><ul role="listbox" tabIndex={-1} aria-label="Fremde Liste"><li role="option" aria-selected="false">Eins</li></ul></>);
+    screen.getByRole("link", { name: "Anderer Bereich" }).focus();
+    await user.keyboard("{Enter}");
+    screen.getByRole("listbox", { name: "Fremde Liste" }).focus();
+    await user.keyboard("{Enter}bs{Escape}");
+    expect(api.applyReextraction).not.toHaveBeenCalled();
+    expect(api.decideReextraction).not.toHaveBeenCalled();
+    expect(screen.getByText("Vorschlag 1 von 3")).toBeInTheDocument();
+  });
+
   it("startet beim gewählten Vorschlag; ohne Recht nur lesen", () => {
     mode({ startKey: "identity.contact_person", canDecide: false });
     expect(within(panelRegion()).getByRole("heading", { name: "Ansprechpartner" })).toBeInTheDocument();

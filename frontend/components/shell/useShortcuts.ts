@@ -33,7 +33,19 @@ const ROUTES: Record<string, string> = { s: "/", v: "/register", t: "/fristen", 
 
 function typing(target: EventTarget | null) {
   const element = target as HTMLElement | null;
-  return Boolean(element && (element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)));
+  if (!element) return false;
+  if (element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName)) return true;
+  return element instanceof Element && element.closest('[role="listbox"]') !== null;
+}
+
+/**
+ * Gehört ein Tastendruck einem anderen Bedienelement? Ja, wenn ihn schon jemand verbraucht hat
+ * oder wenn er aus der Kopfzeile, einer Aufklappfläche oder einer Auswahlliste kommt. Die
+ * Tastenkürzel der Prüfung dürfen dann nichts auslösen: Sie speichern Vertragswerte.
+ */
+export function keyBelongsElsewhere(event: KeyboardEvent): boolean {
+  if (event.defaultPrevented) return true;
+  return event.target instanceof Element && event.target.closest('.shell-topbar, .popover, .popover-panel, [role="listbox"]') !== null;
 }
 
 /**

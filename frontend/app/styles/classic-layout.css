@@ -20,10 +20,6 @@
   --space-6: 1rem;
   --space-8: 1.5rem;
 
-  /* weißes Blatt, schwarze Schrift */
-  --color-bg: var(--neutral-0);
-  --color-surface: var(--neutral-0);
-  --color-text: var(--neutral-900);
   --color-border: var(--color-border-strong);
 
   /* Hinweisfarben: nur Schrift, keine farbigen Flächen; KI = normale Schrift */
@@ -39,6 +35,20 @@
   --color-info: var(--color-text);
   --color-highlight-from: var(--color-surface);
   --color-highlight-to: var(--color-surface);
+}
+
+/* Weißes Blatt, schwarze Schrift – nur im hellen Design. Im dunklen gelten die dunklen Farben. */
+:root[data-style="classic"][data-theme="light"] {
+  --color-bg: var(--neutral-0);
+  --color-surface: var(--neutral-0);
+  --color-text: var(--neutral-900);
+}
+@media (prefers-color-scheme: light) {
+  :root[data-style="classic"]:not([data-theme="dark"]) {
+    --color-bg: var(--neutral-0);
+    --color-surface: var(--neutral-0);
+    --color-text: var(--neutral-900);
+  }
 }
 
 /* Hintergrund ohne Flecken oder Verläufe */

@@ -6,7 +6,9 @@ import { MASTER_DATA_SECTIONS } from "@/lib/master-data";
 
 export type IconName =
   | "home" | "inbox" | "contracts" | "partners" | "equipment" | "deadlines" | "renewal" | "tasks"
-  | "import" | "review" | "evidence" | "archive" | "analytics" | "history" | "admin" | "settings" | "search" | "developer" | "masterdata" | "help";
+  | "import" | "review" | "evidence" | "archive" | "analytics" | "history" | "admin" | "settings" | "search" | "developer" | "masterdata" | "help"
+  // Kontomenü (components/shell/AccountMenu.tsx)
+  | "profile" | "logout" | "eye" | "reset" | "activity";
 
 export const ICONS: Record<IconName, ReactNode> = {
   home: <><path d="M4 11 12 4l8 7" /><path d="M6 10v10h12V10" /></>,
@@ -29,6 +31,11 @@ export const ICONS: Record<IconName, ReactNode> = {
   developer: <><path d="m8 8-4 4 4 4M16 8l4 4-4 4M14 4l-4 16" /></>,
   help: <><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01" /></>,
   masterdata: <><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6" /><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" /></>,
+  profile: <><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></>,
+  logout: <><path d="M10 4H5v16h5" /><path d="m14 8 4 4-4 4" /><path d="M8 12h10" /></>,
+  eye: <><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></>,
+  reset: <><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></>,
+  activity: <><path d="M3 12h4l3-8 4 16 3-8h4" /></>,
 };
 
 export function Icon({ name }: { name: IconName }) {
@@ -78,7 +85,7 @@ export const EXTRA_PAGES: NavItem[] = [
   { label: "Inhaltssuche", href: "/suche", icon: "search", keywords: "volltext dokumente klausel" },
   { label: "Vertrag anlegen", href: "/contracts/new", icon: "contracts", roles: EDITORS },
   { label: "Einstellungen", href: "/settings", icon: "settings", roles: ["admin"] },
-  { label: "Mein Profil", href: "/profile", icon: "settings" },
+  { label: "Mein Profil", href: "/profile", icon: "profile" },
   { label: "Benutzer", href: "/settings/users", icon: "admin", roles: ["admin"] },
   { label: "Hilfe", href: "/hilfe", icon: "help", keywords: "hilfe fragen anleitung faq tastenkürzel tastatur kürzel shortcuts", shortcut: "g h" },
   { label: "Sicherheit & Datenschutz", href: "/sicherheit", icon: "admin", keywords: "datenschutz dsgvo it sicherheit verschlüsselung ki lokal" },

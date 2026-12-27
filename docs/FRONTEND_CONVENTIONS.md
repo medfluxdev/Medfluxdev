@@ -42,7 +42,9 @@ Vor jedem neuen UI-Element in `components/ui/` nachsehen:
 | Leer | `EmptyState` mit Titel und nächstem Schritt; in Übersichtskarten „nichts zu tun“ als `variant="calm"` (graue Zeile, kein Grün, ohne gestrichelten Rahmen) |
 | Bestätigung, Unterbrechung | `Dialog` (Fokusfalle, Esc, Rückgabe des Fokus) |
 | Vorschau, Details ohne Seitenwechsel | `Drawer` |
-| Auswahl unter einem Knopf (Filterwerte, Darstellung, kleines Menü) | `Popover`: nicht modal, Esc schließt und gibt den Fokus an den Knopf zurück, Klick daneben schließt; `active` hebt den Knopf bei aktiver Auswahl hervor |
+| Auswahl unter einem Knopf (Filterwerte, Darstellung, kleines Menü) | `Popover`: nicht modal, Esc schließt und gibt den Fokus an den Knopf zurück, Klick daneben schließt; `active` hebt den Knopf bei aktiver Auswahl hervor. Optional: `animated` (dezentes Ein- und Ausblenden), `closeOnFocusOut` (Tab nach außen schließt), `closeKey` (schließt, wenn sich der Wert ändert, z. B. der Pfad) |
+| 2–4 kurze, sich ausschließende Werte nebeneinander (Darstellungsart, Design, Dichte) | `SegmentedControl`: echte Radios mit Pfeiltasten, `labelledBy` zeigt auf die sichtbare Beschriftung |
+| Ein/Aus mit sofortiger Wirkung | `<input type="checkbox" role="switch" className="switch-input">` gefolgt von `<span className="switch" aria-hidden="true">` (`components.css`); Formulare, die erst gespeichert werden, bleiben bei der Checkbox |
 | Mehrfachauswahl im Formular (Abteilungen, Gerätearten, Personen) | `ChipPicker`: Chips 32 px mit Entfernen-Knopf 24 px (`aria-label` „<Name> entfernen“), gesonderter gestrichelter Knopf „+ …“ öffnet ein `Popover` mit gruppierter Liste (Vorschläge zuerst, ab 8 Einträgen Suchfeld); `disabledHint` sagt, was zuerst nötig ist |
 | Hauptangabe mit Kennfarbe (Vertragstyp, Vertragspartner, Abteilung, Kostenstelle, Geräteart) | `TagChip kind=…` (`code` für die Kostenstellennummer, `as="button"`/`"link"` wenn anklickbar, `srLabel` als Präfix für Screenreader); Personen mit `PersonTag` (Initiale). Kennfarben zeigen die Art der Angabe, nie einen Zustand – Zustände nur mit `Signal` |
 | Reiter | `Tabs` + `TabPanel` (Pfeiltasten, `aria-controls`) |
@@ -106,6 +108,7 @@ Jede Meldung, dass etwas fehlt, unbekannt ist oder geprüft werden muss, führt 
 - Sichtbarer Fokus (`--color-focus`), Tastaturbedienung für alles, kein Fokusverlust nach Speichern oder Schließen.
 - Jeder neue Komponententest enthält `expect(await axe(container)).toHaveNoViolations()`.
 - `forced-colors` und `prefers-reduced-motion` werden in `base.css` behandelt; eigene Animationen respektieren sie.
+- Tastenkürzel, die eine Seite am `window` abhört, prüfen zuerst `keyBelongsElsewhere(event)` (`components/shell/useShortcuts.ts`): Sonst löst Enter in der Kopfzeile, in einem Aufklappmenü oder in einer Auswahlliste eine Aktion dahinter aus, in der Vertragsprüfung sogar mit Speichern.
 
 ## 7. Tests und Prüfung
 

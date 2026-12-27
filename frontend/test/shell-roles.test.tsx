@@ -48,8 +48,9 @@ describe("Rollenvorschau", () => {
   it("lässt Administratoren eine Rolle zur Vorschau wählen", async () => {
     const user = userEvent.setup();
     render(<ClientNav>Inhalt</ClientNav>);
-    await user.click(screen.getByLabelText("Kontomenü öffnen"));
-    await user.selectOptions(screen.getByLabelText("Ansicht als Rolle"), "viewer");
+    await user.click(screen.getByLabelText(/Kontomenü öffnen$/));
+    await user.click(screen.getByRole("button", { name: /^Ansicht als Rolle/ }));
+    await user.click(screen.getByRole("option", { name: "Leser" }));
     expect(auth.setPreviewRole).toHaveBeenCalledWith("viewer");
   });
 
@@ -68,8 +69,8 @@ describe("Rollenvorschau", () => {
     const user = userEvent.setup();
     auth.role = "reviewer";
     render(<ClientNav>Inhalt</ClientNav>);
-    await user.click(screen.getByLabelText("Kontomenü öffnen"));
-    expect(screen.queryByLabelText("Ansicht als Rolle")).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText(/Kontomenü öffnen$/));
+    expect(screen.queryByRole("button", { name: /Ansicht als Rolle/ })).not.toBeInTheDocument();
   });
 });
 
@@ -78,7 +79,7 @@ describe("Entwicklermodus", () => {
     const user = userEvent.setup();
     auth.isDeveloper = true;
     const { container } = render(<ClientNav>Inhalt</ClientNav>);
-    await user.click(screen.getByLabelText("Kontomenü öffnen"));
+    await user.click(screen.getByLabelText(/Kontomenü öffnen$/));
     await user.click(screen.getByLabelText(/Entwicklermodus/));
     recordRequest("GET", "http://localhost:8000/api/register/grid?organization_slug=test-klinik&q=geheim", 200, 1520.4);
     await user.click(screen.getByRole("button", { name: "Entwicklerdetails öffnen" }));
@@ -93,7 +94,7 @@ describe("Entwicklermodus", () => {
   it("bietet den Schalter normalen Konten nicht an", async () => {
     const user = userEvent.setup();
     render(<ClientNav>Inhalt</ClientNav>);
-    await user.click(screen.getByLabelText("Kontomenü öffnen"));
+    await user.click(screen.getByLabelText(/Kontomenü öffnen$/));
     expect(screen.queryByLabelText(/Entwicklermodus/)).not.toBeInTheDocument();
   });
 });

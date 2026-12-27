@@ -351,10 +351,10 @@ export const HELP_SECTIONS: HelpSection[] = [
         id: "darstellung-anpassen",
         question: "Kann ich die Schrift vergrößern oder ein dunkles Design wählen?",
         answer: [
-          "Ja, im Kontomenü oben rechts unter „Darstellung“: Design (Hell, Dunkel, Wie System), Textgröße (bis 125 %) und Dichte (Komfortabel oder Kompakt). Die Einstellungen werden mit Ihrem Konto gespeichert.",
+          "Ja, im Kontomenü oben rechts unter „Darstellung“: Darstellungsart (Modern oder Klassisch), Design (Hell, Dunkel, System), Dichte (Kompakt oder Komfortabel), Größe (80 % bis 125 %, mit Zurücksetzen auf 100 %) und eine eigene Größe für Listen und Tabellen. Die Einstellungen werden mit Ihrem Konto gespeichert.",
           "Das Design wechseln Sie auch über Strg + K („Dunkles Design einschalten“).",
         ],
-        keywords: "dunkel hell dark mode schriftgröße text größer kompakt dichte",
+        keywords: "dunkel hell dark mode schriftgröße text größer kompakt dichte klassisch modern darstellungsart tabellen",
       },
       {
         id: "profil",
